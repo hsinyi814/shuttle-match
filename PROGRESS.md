@@ -1,6 +1,6 @@
 # 專案進度
 
-截至 2026-11-07，main 在骨架 PR（#1）合併之後。規格見 [docs/](docs/)，每個 PR 做完請順手更新這份。
+截至 2026-11-07，main 在共用元件 PR（#6）合併之後。規格見 [docs/](docs/)，每個 PR 做完請順手更新這份。
 
 狀態：⬜ 待做　🟨 進行中　✅ 完成
 
@@ -93,6 +93,7 @@
 | ✅ | 技術選型確認 | 全員 |
 | ✅ | main 分支保護（Rulesets：需 PR、1 人核准、CI 通過；管理者可繞過） | 成員 1 |
 | ✅ | `.github/copilot-instructions.md`（給 Copilot 的規則） | 成員 1 |
+| ✅ | 前端共用元件與 UI 約定（Money、SlotTime、PageTitle、ReservationCard、InvitationCard、ConfirmButton；見 docs/05-ui-guide.md） | 成員 1 |
 | ⬜ | Alembic 第一支 migration、種子資料 | 成員 3 |
 | ⬜ | JWT 與密碼雜湊（取代 `deps.py` 的假使用者） | 成員 4 |
 
