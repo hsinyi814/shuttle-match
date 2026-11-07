@@ -60,7 +60,7 @@
 
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
-| 1 | `feat/docs-copilot-instructions` | 建立 `.github/copilot-instructions.md`，寫明費用公式、人數含發起人、模組邊界、欄位 snake_case | docs/01 第七章 | 組員用 Copilot 產生的程式碼會遵守這些規則 | 無 |
+| ✅ 已完成 | ~~`feat/docs-copilot-instructions`~~（PR #4） | 建立 `.github/copilot-instructions.md`，寫明費用公式、人數含發起人、模組邊界、欄位 snake_case | docs/01 第七章 | 組員用 Copilot 產生的程式碼會遵守這些規則 | 無 |
 | 2 | `feat/frontend-s04-venue-detail` | S-04 球場詳情與時段選擇 | S-04 | 日期選擇、場地與時段格、價格；載入中、空清單、錯誤碼；360 px 不跑版 | 無（先接 mock） |
 | 3 | `feat/frontend-s05-reserve` | S-05 預約確認 | S-05；UC-04 | `SLOT_TAKEN` 顯示「這個時段剛被預約了，請重新選擇」並可返回重選 | 2 |
 | 4 | `feat/frontend-s06-my-reservations` | S-06 我的預約：取消、發起邀約入口 | S-06；UC-05 | 取消後清單更新；已發起邀約的預約不再顯示發起入口 | 3 |
