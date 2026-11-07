@@ -1,0 +1,78 @@
+from datetime import date as Date
+
+from fastapi import APIRouter, Depends, Query, Response
+
+from app.deps import CurrentUser, require_roles
+from app.invitations import service
+from app.invitations.schemas import (
+    AttendanceIn, AttendanceOut, InvitationCreate, InvitationDetail, InvitationSummary,
+    JoinOut, ParticipantPayIn, SettleOut,
+)
+from app.schemas_common import Page
+
+router = APIRouter(tags=["invitations"])
+player = Depends(require_roles("player"))
+
+
+@router.post("/invitations", response_model=InvitationSummary, status_code=201)
+def create_invitation(body: InvitationCreate, user: CurrentUser = player):
+    return service.create(user, body)
+
+
+@router.get("/invitations", response_model=Page[InvitationSummary], dependencies=[player])
+def list_invitations(
+    date: Date | None = None,
+    level_id: int | None = None,
+    lat: float | None = None,
+    lng: float | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+):
+    return service.list_invitations(date, level_id, lat, lng)
+
+
+@router.get("/me/invitations", response_model=Page[InvitationSummary])
+def my_invitations(user: CurrentUser = player):
+    return service.my_invitations(user)
+
+
+@router.get("/invitations/{invitation_id}", response_model=InvitationDetail)
+def get_invitation(invitation_id: int, user: CurrentUser = player):
+    return service.get_detail(user, invitation_id)
+
+
+@router.post("/invitations/{invitation_id}/join", response_model=JoinOut)
+def join_invitation(invitation_id: int, user: CurrentUser = player):
+    return service.join(user, invitation_id)
+
+
+@router.delete("/invitations/{invitation_id}/join", status_code=204)
+def leave_invitation(invitation_id: int, user: CurrentUser = player):
+    service.leave(user, invitation_id)
+    return Response(status_code=204)
+
+
+@router.post("/invitations/{invitation_id}/cancel", response_model=InvitationSummary)
+def cancel_invitation(invitation_id: int, user: CurrentUser = player):
+    return service.cancel(user, invitation_id)
+
+
+@router.post("/invitations/{invitation_id}/attendance", response_model=AttendanceOut)
+def confirm_attendance(invitation_id: int, body: AttendanceIn, user: CurrentUser = player):
+    return service.confirm_attendance(user, invitation_id, body)
+
+
+@router.patch("/invitations/{invitation_id}/participants/{user_id}/pay-status")
+def set_participant_pay_status(
+    invitation_id: int, user_id: int, body: ParticipantPayIn, user: CurrentUser = player
+):
+    return service.set_participant_pay_status(user, invitation_id, user_id, body.pay_status)
+
+
+@router.post(
+    "/admin/invitations/{invitation_id}/settle",
+    response_model=SettleOut,
+    dependencies=[Depends(require_roles("admin"))],
+)
+def settle_invitation(invitation_id: int):
+    return service.settle(invitation_id)
