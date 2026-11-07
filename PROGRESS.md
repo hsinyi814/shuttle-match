@@ -16,6 +16,73 @@
 | ⬜ | 8 分鐘簡報與 demo 彩排，備好備用錄影 | 11/17 |
 | ⬜ | 期中檢核報告 | 11/18 |
 
+## 任務表（每人從上往下領）
+
+### 怎麼領任務
+
+1. 從最新的 main 開分支，名稱照下表（`git checkout main && git pull && git checkout -b <分支>`）。
+2. 一個分支只做表上那一列，做完開 PR、填 PR 範本、更新本檔的狀態，再領下一列。
+3. 「要等誰」那欄有編號的，要等對方的 PR 合併進 main 才能開始；沒寫的可以直接開工。
+4. PR 要小：當天或隔天就送審，不要累積好幾個功能一起送。
+5. 後端現在回傳假資料、前端有 mock，所以前端不必等後端；後端改完把 `VITE_USE_MOCK` 設為 false 即可切換。
+6. 動到資料表或 API 規格的 PR，要成員 3 與一位前端核准；成員 3 自己的 PR 由成員 4 核准，再加一位前端。
+7. 卡住或需要改別人負責的檔案（例如 `main.py`、`deps.py`），先在 Issue 或群組說一聲再動。
+
+順序是依 11/10（球場方上架、球友搜尋預約）、11/12（前後端接上）、11/14（主流程跑通）三個檢查點排的；有調整請直接改這張表。
+
+### 成員 3（後端）
+
+| 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
+|---|---|---|---|---|---|
+| 1 | `feat/db-migration` | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
+| 2 | `feat/venues-search` | 球場、場地、時段的新增修改與搜尋，帶 lat、lng 時依距離排序 | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改 | 1 |
+| 3 | `feat/reservations-book` | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
+| 4 | `feat/reservations-cancel` | 取消預約；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
+| 5 | `feat/penalties-apply` | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試） | 1 |
+| 6 | `feat/reservations-owner` | 球場方預約清單、付款狀態、確認預約者到場 | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN` | 3、5 |
+| 7 | `feat/settle-scheduler` | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯 | 成員 4 的結算邏輯 |
+| 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用 | 3、成員 4 的報名 |
+
+### 成員 4（後端）
+
+| 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
+|---|---|---|---|---|---|
+| 1 | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核 | NFR-02；BR-13、14 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼；`X-Mock-Role` 移除或僅限測試 | 成員 3 的 1 |
+| 2 | `feat/auth-register-login` | 註冊、登入、個人資料與分級 | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試 | 1 |
+| 3 | `feat/invitations-create-join` | 發起邀約（自動建立發起人的參加紀錄）、報名 | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
+| 4 | `feat/invitations-leave-cancel` | 退出、取消邀約單 | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3 |
+| 5 | `feat/invitations-settle` | 結算邏輯與管理員手動觸發端點 | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3 |
+| 6 | `feat/invitations-attendance` | 發起人確認出席、未到者扣分（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5 |
+| 7 | `feat/auth-admin` | 管理員：審核球場方、停權、調整信譽、分級維護（期末） | UC-14 到 17 | 刪除使用中的分級回 409 | 2 |
+| 8 | `feat/docs-test-plan` | 測試計畫（期末，不可砍） | 文件 E | — | 無 |
+
+### 成員 1（前端）
+
+| 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
+|---|---|---|---|---|---|
+| 1 | `feat/docs-copilot-instructions` | 建立 `.github/copilot-instructions.md`，寫明費用公式、人數含發起人、模組邊界、欄位 snake_case | docs/01 第七章 | 組員用 Copilot 產生的程式碼會遵守這些規則 | 無 |
+| 2 | `feat/frontend-s04-venue-detail` | S-04 球場詳情與時段選擇 | S-04 | 日期選擇、場地與時段格、價格；載入中、空清單、錯誤碼；360 px 不跑版 | 無（先接 mock） |
+| 3 | `feat/frontend-s05-reserve` | S-05 預約確認 | S-05；UC-04 | `SLOT_TAKEN` 顯示「這個時段剛被預約了，請重新選擇」並可返回重選 | 2 |
+| 4 | `feat/frontend-s06-my-reservations` | S-06 我的預約：取消、發起邀約入口 | S-06；UC-05 | 取消後清單更新；已發起邀約的預約不再顯示發起入口 | 3 |
+| 5 | `feat/frontend-s02-profile` | S-02 個人資料與分級自評（附各級說明） | S-02；UC-02 | 顯示分級說明；儲存後有提示 | 無 |
+| 6 | `feat/frontend-s12-venue-manage` | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
+| 7 | `feat/frontend-s01-register` | S-01 補註冊與角色選擇 | S-01；UC-01 | 球場方註冊後提示「待審核」 | 無 |
+| 8 | `feat/frontend-s03-gps` | S-03 補 GPS 距離排序 | S-03；UC-03 | 不授權定位時退回關鍵字搜尋 | 無 |
+| 9 | `feat/frontend-openapi-types` | 用後端 OpenAPI 產生型別，取代手寫的 `api/types.ts` | docs/01 第七章 | `npm run typecheck` 通過 | 後端 API 穩定後 |
+
+### 成員 2（前端）
+
+| 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
+|---|---|---|---|---|---|
+| 1 | `feat/frontend-s08-invitation-list` | S-08 邀約列表：篩選與邀約卡片（人數 n/上限、每人金額） | S-08；UC-07 | 空清單有畫面；卡片欄位與 docs/04 5.4 一致 | 無（先接 mock） |
+| 2 | `feat/frontend-s09-invitation-detail` | S-09 邀約詳情與報名、退出、取消 | S-09；UC-07 | 六個錯誤碼都有提示；只顯示暱稱與分級（NFR-06）；報名後人數與每人金額更新 | 1 |
+| 3 | `feat/frontend-s07-invitation-new` | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間 | 無 |
+| 4 | `feat/frontend-s13-slot-manage` | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉 | 無 |
+| 5 | `feat/frontend-s14-owner-reservations` | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
+| 6 | `feat/frontend-s10-s11` | S-10 出席確認、S-11 信譽紀錄（期末） | S-10、11；UC-08、09 | 每位參加者都要標記才能送出 | 成員 4 的 6 |
+| 7 | `feat/frontend-s15-s17-admin` | S-15 到 S-17 管理員三個畫面（期末） | S-15 到 17；UC-14 到 17 | 審核、停權、調整信譽、分級維護 | 成員 4 的 7 |
+| 8 | `feat/test-e2e` | E2E 與前端單元測試（期末） | docs/01 第二章 | 主流程自動化通過 | 前面畫面完成 |
+
 ## 基礎建設
 
 | 狀態 | 項目 | 負責 |
