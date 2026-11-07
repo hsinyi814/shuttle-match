@@ -34,6 +34,7 @@
 - API 呼叫都走 `src/api/` 的封裝，不在畫面裡直接 `fetch`；token 由 `client.ts` 統一帶。
 - 後端完成前用 `src/api/mock/` 的 mock（取自 docs/04 範例）；`VITE_USE_MOCK=false` 切換成真 API。
 - 每張畫面都要處理載入中、空清單與錯誤三種狀態，可用 `components/PageState.tsx`；錯誤碼用 `errorMessage()` 轉成使用者看得懂的提示（對照見 docs/02 第 3 章與 `src/api/errors.ts`），不要直接顯示英文錯誤碼。
+- **金額、日期、時段一律使用共用元件**（`Money`、`SlotTime`、`PageTitle`、`ReservationCard`、`InvitationCard`、`ConfirmButton`）與 `src/utils/format.ts`，不要自己格式化；用法與按鈕、提示訊息規則見 `docs/05-ui-guide.md`。
 - 畫面編號對應 docs/02 第 3 章（S-01 到 S-17）；路由在 `src/router.tsx`，依角色用 `RequireAuth` 守門。
 
 ## 審核 Copilot 產出時特別看
