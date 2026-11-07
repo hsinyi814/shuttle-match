@@ -92,7 +92,7 @@
 | ✅ | docker-compose、PR 範本、CI 設定 | 成員 1、3 |
 | ✅ | 技術選型確認 | 全員 |
 | ✅ | main 分支保護（Rulesets：需 PR、1 人核准、CI 通過；管理者可繞過） | 成員 1 |
-| ⬜ | `.github/copilot-instructions.md` | 成員 1 |
+| ✅ | `.github/copilot-instructions.md`（給 Copilot 的規則） | 成員 1 |
 | ⬜ | Alembic 第一支 migration、種子資料 | 成員 3 |
 | ⬜ | JWT 與密碼雜湊（取代 `deps.py` 的假使用者） | 成員 4 |
 
