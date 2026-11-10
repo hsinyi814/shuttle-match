@@ -27,6 +27,7 @@
 5. 後端現在回傳假資料、前端有 mock，所以前端不必等後端；後端改完把 `VITE_USE_MOCK` 設為 false 即可切換。
 6. 動到資料表或 API 規格的 PR，要成員 3 與一位前端核准；成員 3 自己的 PR 由成員 4 核准，再加一位前端。
 7. 卡住或需要改別人負責的檔案（例如 `main.py`、`deps.py`），先在 Issue 或群組說一聲再動。
+8. **後端的完成範圍是 docs/04 第 4 章自己那一節的全部端點**，不只是任務表的列。全部做完後，對照下方「後端端點對照」逐條確認，不能有端點還是假資料。
 
 順序是依 11/10（球場方上架、球友搜尋預約）、11/12（前後端接上）、11/14（主流程跑通）三個檢查點排的；有調整請直接改這張表。
 
@@ -35,11 +36,12 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | 1 | `feat/db-migration` | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
-| 2 | `feat/venues-search` | 球場、場地、時段的新增修改與搜尋，帶 lat、lng 時依距離排序 | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改 | 1 |
+| 2 | `feat/venues-search` | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date，預設只回 open）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
 | 3 | `feat/reservations-book` | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
-| 4 | `feat/reservations-cancel` | 取消預約；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
-| 5 | `feat/penalties-apply` | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試） | 1 |
-| 6 | `feat/reservations-owner` | 球場方預約清單、付款狀態、確認預約者到場 | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN` | 3、5 |
+| 3b | `feat/reservations-list` | `GET /me/reservations`（分頁）、`GET /reservations/{id}` | UC-04、12；docs/04 4.3 | 球友只看得到自己的預約；詳情限預約者或該球場的球場方，否則回 `FORBIDDEN`；回應含 `invitation_id`（沒有則為 null）；S-06 靠這支，期中必做 | 3 |
+| 4 | `feat/reservations-cancel` | 取消預約 `DELETE /reservations/{id}`；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
+| 5 | `feat/penalties-apply` | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試）；另提供 `list_penalties(user_id)` 給成員 4 的 `GET /me/credit` 呼叫 | 1 |
+| 6 | `feat/reservations-owner` | 球場方預約清單 `GET /venue-owner/reservations`（venue_id、date、status、分頁）、付款狀態 `PATCH /reservations/{id}/pay-status`、確認預約者到場 `PATCH /reservations/{id}/attendance`（未到則扣 host_no_show） | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN`；重複確認不重複扣分 | 3、5 |
 | 7 | `feat/settle-scheduler` | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯 | 成員 4 的結算邏輯 |
 | 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用 | 3、成員 4 的報名 |
 
@@ -48,13 +50,40 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | 1 | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核 | NFR-02；BR-13、14 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼；`X-Mock-Role` 移除或僅限測試 | 成員 3 的 1 |
-| 2 | `feat/auth-register-login` | 註冊、登入、個人資料與分級 | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試 | 1 |
-| 3 | `feat/invitations-create-join` | 發起邀約（自動建立發起人的參加紀錄）、報名 | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
-| 4 | `feat/invitations-leave-cancel` | 退出、取消邀約單 | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3 |
-| 5 | `feat/invitations-settle` | 結算邏輯與管理員手動觸發端點 | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3 |
-| 6 | `feat/invitations-attendance` | 發起人確認出席、未到者扣分（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5 |
-| 7 | `feat/auth-admin` | 管理員：審核球場方、停權、調整信譽、分級維護（期末） | UC-14 到 17 | 刪除使用中的分級回 409 | 2 |
+| 2 | `feat/auth-register-login` | 註冊、登入、個人資料與分級：`POST /auth/register`、`POST /auth/login`、`GET /levels`、`GET·PUT /me` | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試 | 1 |
+| 3 | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
+| 3b | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2 |
+| 4 | `feat/invitations-leave-cancel` | 退出 `DELETE /invitations/{id}/join`、取消邀約單 `POST /invitations/{id}/cancel` | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3 |
+| 5 | `feat/invitations-settle` | 結算邏輯與管理員手動觸發 `POST /admin/invitations/{id}/settle` | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3 |
+| 6 | `feat/invitations-attendance` | 發起人確認出席 `POST /invitations/{id}/attendance`、未到者扣分；更新參加者付款狀態 `PATCH /invitations/{id}/participants/{user_id}/pay-status`（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5 |
+| 7 | `feat/auth-admin` | 管理員（期末）：`GET /admin/users`（role、status、q）、`PUT /admin/users/{id}/status`（審核、停權）、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | UC-14 到 17 | 刪除使用中的分級回 409；所有端點只有 admin 能呼叫 | 2 |
+| 7b | `feat/auth-credit` | `GET /me/credit`：目前分數與扣分紀錄（期末） | UC-09；docs/04 4.1 | 只回自己的紀錄；透過 `penalties.service.list_penalties` 取得，不直接查 penalties 資料表 | 2、成員 3 的 5 |
 | 8 | `feat/docs-test-plan` | 測試計畫（期末，不可砍） | 文件 E | — | 無 |
+
+### 後端端點對照（docs/04 第 4 章，共 35 列）
+
+後端全部做完後，逐條確認這些端點都不再是假資料。「分支」欄是負責的任務；同一列有多個方法的，每個都要做。
+
+| 節 | 端點 | 負責 | 分支 |
+|---|---|---|---|
+| 4.1 | `POST /auth/register`、`POST /auth/login` | 成員 4 | `feat/auth-register-login` |
+| 4.1 | `GET /levels`、`GET /me`、`PUT /me` | 成員 4 | `feat/auth-register-login` |
+| 4.1 | `GET /me/credit` | 成員 4 | `feat/auth-credit` |
+| 4.1 | `GET /admin/users`、`PUT /admin/users/{id}/status`、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | 成員 4 | `feat/auth-admin` |
+| 4.2 | `GET /venues`、`GET /venues/{id}`、`GET /venues/{id}/slots`、`GET /me/venues` | 成員 3 | `feat/venues-search` |
+| 4.2 | `POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}` | 成員 3 | `feat/venues-search` |
+| 4.2 | `POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | 成員 3 | `feat/venues-search` |
+| 4.3 | `POST /reservations` | 成員 3 | `feat/reservations-book` |
+| 4.3 | `GET /me/reservations`、`GET /reservations/{id}` | 成員 3 | `feat/reservations-list` |
+| 4.3 | `DELETE /reservations/{id}` | 成員 3 | `feat/reservations-cancel` |
+| 4.3 | `GET /venue-owner/reservations`、`PATCH /reservations/{id}/pay-status`、`PATCH /reservations/{id}/attendance` | 成員 3 | `feat/reservations-owner` |
+| 4.4 | `POST /invitations`、`POST /invitations/{id}/join` | 成員 4 | `feat/invitations-create-join` |
+| 4.4 | `GET /invitations`、`GET /invitations/{id}`、`GET /me/invitations` | 成員 4 | `feat/invitations-list-detail` |
+| 4.4 | `DELETE /invitations/{id}/join`、`POST /invitations/{id}/cancel` | 成員 4 | `feat/invitations-leave-cancel` |
+| 4.4 | `POST /invitations/{id}/attendance`、`PATCH /invitations/{id}/participants/{user_id}/pay-status` | 成員 4 | `feat/invitations-attendance` |
+| 4.4 | `POST /admin/invitations/{id}/settle` | 成員 4 | `feat/invitations-settle` |
+| 非端點 | 扣分 `apply_penalty`、`list_penalties` | 成員 3 | `feat/penalties-apply` |
+| 非端點 | 每分鐘排程結算 | 成員 3 | `feat/settle-scheduler` |
 
 ### 成員 1（前端）
 
