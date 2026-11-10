@@ -1,5 +1,5 @@
 import { get, post, put } from './client'
-import type { Level, LoginResponse, User } from './types'
+import type { CreditInfo, Level, LoginResponse, User } from './types'
 
 export const login = (account: string, password: string) =>
   post<LoginResponse>('/auth/login', { account, password })
@@ -15,3 +15,4 @@ export const register = (body: {
 export const getLevels = () => get<Level[]>('/levels')
 export const getMe = () => get<User>('/me')
 export const updateMe = (body: { nickname?: string; level_id?: number }) => put<User>('/me', body)
+export const getCredit = () => get<CreditInfo>('/me/credit')

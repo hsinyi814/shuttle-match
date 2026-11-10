@@ -6,14 +6,14 @@ const BASE = import.meta.env.VITE_API_BASE ?? '/api/v1'
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 export const TOKEN_KEY = 'access_token'
 
-type Query = Record<string, string | number | undefined>
+export type Query = Record<string, string | number | undefined>
 
 export async function request<T>(
   method: string,
   path: string,
   options: { query?: Query; body?: unknown } = {},
 ): Promise<T> {
-  if (USE_MOCK) return mockRequest<T>(method, path, options.body)
+  if (USE_MOCK) return mockRequest<T>(method, path, options.body, options.query)
 
   const qs = new URLSearchParams()
   Object.entries(options.query ?? {}).forEach(([k, v]) => {
@@ -47,4 +47,5 @@ export async function request<T>(
 export const get = <T>(path: string, query?: Query) => request<T>('GET', path, { query })
 export const post = <T>(path: string, body?: unknown) => request<T>('POST', path, { body })
 export const put = <T>(path: string, body?: unknown) => request<T>('PUT', path, { body })
+export const patch = <T>(path: string, body?: unknown) => request<T>('PATCH', path, { body })
 export const del = <T>(path: string) => request<T>('DELETE', path)

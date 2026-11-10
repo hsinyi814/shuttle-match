@@ -143,3 +143,74 @@ export interface CreateInvitationBody {
   min_level_id: number
   max_level_id: number
 }
+
+export interface PenaltyRecord {
+  id: number
+  type: 'participant_no_show' | 'host_no_show' | 'late_cancel' | 'admin_adjust'
+  points: number
+  invitation_id: number | null
+  reservation_id: number | null
+  created_at: string
+}
+
+export interface CreditInfo {
+  credit_score: number
+  penalties: PenaltyRecord[]
+}
+
+export interface VenueInput {
+  name: string
+  address: string
+  latitude: number
+  longitude: number
+  open_hours?: string | null
+  phone?: string | null
+}
+
+export interface CourtInput {
+  court_no: string
+  floor_type?: string | null
+  status?: 'active' | 'closed'
+}
+
+export interface SlotInput {
+  date: string
+  start_time: string
+  end_time: string
+  price: number
+}
+
+export interface SlotUpdate {
+  price?: number
+  status?: 'open' | 'closed'
+}
+
+export type AttendanceResult = 'attended' | 'no_show'
+
+export interface ReservationAttendanceResult {
+  id: number
+  status: 'completed' | 'no_show'
+  penalty: { type: string; points: number } | null
+}
+
+export interface AttendanceMark {
+  user_id: number
+  result: AttendanceResult
+}
+
+export interface InvitationAttendanceResult {
+  status: 'completed'
+  penalties: { user_id: number; type: string; points: number }[]
+}
+
+export interface ParticipantPayResult {
+  invitation_id: number
+  user_id: number
+  pay_status: PayStatus
+}
+
+export interface LevelInput {
+  name: string
+  description?: string | null
+  sort_order: number
+}
