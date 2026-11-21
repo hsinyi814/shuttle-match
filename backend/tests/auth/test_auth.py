@@ -1,22 +1,5 @@
+"""登入、信譽與管理員端點的基本測試。註冊、分級、個人資料見 test_register_me.py。"""
 from tests.conftest import API, headers
-
-
-def test_register_player_is_active(client):
-    body = {"account": "ann", "password": "secret123", "nickname": "Ann", "role": "player", "level_id": 3}
-    r = client.post(f"{API}/auth/register", json=body)
-    assert r.status_code == 201
-    data = r.json()
-    assert data["status"] == "active" and data["credit_score"] == 100
-
-
-def test_register_venue_owner_is_pending(client):
-    body = {"account": "own", "password": "secret123", "nickname": "Own", "role": "venue_owner"}
-    assert client.post(f"{API}/auth/register", json=body).json()["status"] == "pending"
-
-
-def test_register_cannot_create_admin(client):
-    body = {"account": "evil", "password": "secret123", "nickname": "E", "role": "admin"}
-    assert client.post(f"{API}/auth/register", json=body).status_code == 422
 
 
 def test_login_returns_token_and_user(client):
@@ -28,16 +11,6 @@ def test_login_returns_token_and_user(client):
 def test_login_wrong_password(client):
     r = client.post(f"{API}/auth/login", json={"account": "ann", "password": "wrong"})
     assert r.status_code == 401 and r.json()["code"] == "INVALID_CREDENTIALS"
-
-
-def test_levels_has_five(client):
-    assert len(client.get(f"{API}/levels").json()) == 5
-
-
-def test_me_and_update(client):
-    assert client.get(f"{API}/me", headers=headers()).json()["nickname"] == "Ann"
-    r = client.put(f"{API}/me", json={"level_id": 4}, headers=headers())
-    assert r.json()["level_id"] == 4
 
 
 def test_credit_matches_docs_example(client):
