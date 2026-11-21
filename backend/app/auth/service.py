@@ -1,9 +1,9 @@
 """帳號服務。
 
-已實作：login、get_request_user（feat/auth-jwt）；register、list_levels、get_me、update_me（任務 2）。
-其餘仍是假資料：admin 屬任務 7；credit 屬任務 7b。
+已實作：login、get_request_user（feat/auth-jwt）；register、list_levels、get_me、update_me（任務 2）；
+管理員端點與 apply_credit_change（任務 7）。get_credit 仍是假資料，屬任務 7b。
 """
-from sqlalchemy import select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.auth.security import DUMMY_HASH, create_access_token, hash_password, ve
 from app.config import settings
 from app.deps import CurrentUser
 from app.errors import AppError
+from app.invitations import service as invitations_service
 from app.penalties import service as penalties_service
 
 # 帳號狀態 -> 錯誤碼（docs/04 第 1、2 章；PR #12 決議 #14、#15）
@@ -127,64 +128,124 @@ def update_me(db: Session, user: CurrentUser, data) -> dict:
     return _user_out(me)
 
 
-# ---- 以下仍是假資料：admin 屬任務 7（roadmap 9）；credit 屬任務 7b ----
+def apply_credit_change(db: Session, user_id: int, delta: int) -> int:
+    """改信譽分數（給 penalties 的 apply_penalty、adjust_credit 呼叫；決議 12）。
 
-def _user(user_id: int = 7, **over) -> dict:
-    base = {
-        "id": user_id,
-        "account": "ann",
-        "nickname": "Ann",
-        "role": "player",
-        "status": "active",
-        "level_id": 3,
-        "credit_score": 100,
-    }
-    base.update(over)
-    return base
-
-
-_FAKE_LEVELS = [
-    {"id": 1, "name": "新手", "sort_order": 1},
-    {"id": 2, "name": "初階", "sort_order": 2},
-    {"id": 3, "name": "中階", "sort_order": 3},
-    {"id": 4, "name": "中高階", "sort_order": 4},
-    {"id": 5, "name": "高階", "sort_order": 5},
-]
+    單一 UPDATE，不先讀再寫，同時多筆扣分也不會互相覆蓋；最低到 0。
+    不 commit，由呼叫端的交易一起提交。回傳更新後的分數；使用者不存在回 NOT_FOUND。
+    """
+    new_score = db.scalar(
+        update(User)
+        .where(User.id == user_id)
+        .values(credit_score=func.greatest(0, User.credit_score + delta))
+        .returning(User.credit_score)
+    )
+    if new_score is None:
+        raise AppError("NOT_FOUND")
+    return new_score
 
 
 def get_credit(user: CurrentUser) -> dict:
+    # 假資料，任務 7b 改成讀 users.credit_score 與 penalties.list_penalties
     return {"credit_score": 85, "penalties": penalties_service.list_penalties(user.id)}
 
 
-def list_users(role=None, status=None, q=None) -> dict:
-    items = [_user(7), _user(9, account="bob", nickname="Bob", level_id=2)]
-    return {"items": items, "page": 1, "page_size": 20, "total": len(items)}
+# ---- 管理員（UC-14～17；docs/04 4.1、5.7） ----
+
+def list_users(db: Session, role=None, status=None, q=None, page: int = 1, page_size: int = 20) -> dict:
+    conds = []
+    if role:
+        conds.append(User.role == role)
+    if status:
+        conds.append(User.status == status)
+    if q and q.strip():
+        # 跳脫 % 和 _，讓使用者輸入的字元照字面比對
+        kw = q.strip().replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_")
+        pattern = f"%{kw}%"
+        conds.append(or_(User.account.ilike(pattern, escape="\\"), User.nickname.ilike(pattern, escape="\\")))
+    total = db.scalar(select(func.count()).select_from(User).where(*conds))
+    users = db.scalars(
+        select(User).where(*conds).order_by(User.id).offset((page - 1) * page_size).limit(page_size)
+    )
+    return {"items": [_user_out(u) for u in users], "page": page, "page_size": page_size, "total": total}
 
 
-def set_user_status(user_id: int, status: str) -> dict:
-    return _user(user_id, status=status)
+def set_user_status(db: Session, admin: CurrentUser, user_id: int, status: str) -> dict:
+    """審核（pending 改 active）、停權（改 suspended）、解除停權（改 active）。
+
+    審核不通過不呼叫這支，帳號維持 pending（決議 17）。停權在下一次請求就生效（決議 15）。
+    管理員不能改自己的狀態，避免把自己停權後沒有管理員能登入。
+    """
+    if user_id == admin.id:
+        raise AppError("FORBIDDEN", "不能變更自己的帳號狀態")
+    user = db.get(User, user_id, with_for_update=True)
+    if user is None:
+        raise AppError("NOT_FOUND")
+    user.status = status
+    db.commit()
+    db.refresh(user)
+    return _user_out(user)
 
 
-def adjust_credit(user_id: int, delta: int, reason: str) -> dict:
-    return _user(user_id, credit_score=100 + delta)
+def adjust_credit(db: Session, user_id: int, delta: int, reason: str) -> dict:
+    """管理員調整信譽：penalties 寫一筆 admin_adjust（points＝delta、存 reason），同一交易改分數（決議 12、13）。"""
+    user = _load_user(db, user_id)
+    try:
+        penalties_service.adjust_credit(db, user_id, delta, reason)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(user)
+    return _user_out(user)
 
 
-def create_level(data) -> dict:
-    if any(l["name"] == data.name or l["sort_order"] == data.sort_order for l in _FAKE_LEVELS):
+def _ensure_level_unique(db: Session, name: str, sort_order: int, exclude_id: int | None = None) -> None:
+    cond = or_(Level.name == name, Level.sort_order == sort_order)
+    if exclude_id is not None:
+        cond = cond & (Level.id != exclude_id)
+    if db.scalar(select(Level.id).where(cond).limit(1)) is not None:
         raise AppError("LEVEL_EXISTS")
-    return {"id": 6, "name": data.name, "description": data.description, "sort_order": data.sort_order}
 
 
-def update_level(level_id: int, data) -> dict:
-    if any(
-        l["id"] != level_id and (l["name"] == data.name or l["sort_order"] == data.sort_order)
-        for l in _FAKE_LEVELS
-    ):
-        raise AppError("LEVEL_EXISTS")
-    return {"id": level_id, "name": data.name, "description": data.description, "sort_order": data.sort_order}
+def _commit_or(db: Session, code: str) -> None:
+    """唯一約束、外鍵是最後防線：先查過仍撞到（同時操作）時轉成對應的錯誤碼。"""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise AppError(code) from None
 
 
-def delete_level(level_id: int) -> None:
-    # 假資料：內建的 1 到 5 級視為仍有使用者或邀約單使用
-    if level_id in {l["id"] for l in _FAKE_LEVELS}:
+def _load_level(db: Session, level_id: int) -> Level:
+    level = db.get(Level, level_id)
+    if level is None:
+        raise AppError("NOT_FOUND")
+    return level
+
+
+def create_level(db: Session, data) -> Level:
+    _ensure_level_unique(db, data.name, data.sort_order)
+    level = Level(name=data.name, description=data.description, sort_order=data.sort_order)
+    db.add(level)
+    _commit_or(db, "LEVEL_EXISTS")
+    db.refresh(level)
+    return level
+
+
+def update_level(db: Session, level_id: int, data) -> Level:
+    level = _load_level(db, level_id)
+    _ensure_level_unique(db, data.name, data.sort_order, exclude_id=level_id)
+    level.name, level.description, level.sort_order = data.name, data.description, data.sort_order
+    _commit_or(db, "LEVEL_EXISTS")
+    db.refresh(level)
+    return level
+
+
+def delete_level(db: Session, level_id: int) -> None:
+    level = _load_level(db, level_id)
+    used_by_user = db.scalar(select(User.id).where(User.level_id == level_id).limit(1)) is not None
+    if used_by_user or invitations_service.level_in_use(db, level_id):
         raise AppError("LEVEL_IN_USE")
+    db.delete(level)
+    _commit_or(db, "LEVEL_IN_USE")
