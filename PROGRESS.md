@@ -50,6 +50,7 @@
 
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
+| 🟨 待審 | `docs/resolve-conflicts` | 解決 docs/01～05 與文件 A～D 在 auth、invitations 的 18 項衝突，改 docs/01～04（結算時間判斷、報名檢查順序、扣分存負數、penalties 加 reason、新錯誤碼 LEVEL_EXISTS／LEVEL_IN_USE 等），決議表見 PR 說明 | docs/01～04；BR-04～06、11～14 | 成員 3 與一位前端核准；之後 1、3、4、5、6、7、7b 照新寫法實作 | 無 |
 | 1 | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核 | NFR-02；BR-13、14 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼；`X-Mock-Role` 移除或僅限測試 | 成員 3 的 1 |
 | 2 | `feat/auth-register-login` | 註冊、登入、個人資料與分級：`POST /auth/register`、`POST /auth/login`、`GET /levels`、`GET·PUT /me` | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試 | 1 |
 | 3 | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
