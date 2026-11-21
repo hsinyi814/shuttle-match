@@ -84,7 +84,7 @@ PlayOne 羽球零打快查偏重彙整 Facebook 社團的球隊資訊（僅就�
 PostgreSQL（9 張資料表，時段唯一約束）
 ```
 
-零打邀約是核心模組，會呼叫預約與信譽；預約再呼叫球場時段，全部共用同一個資料庫。
+零打邀約是核心模組，會呼叫預約與信譽；預約再呼叫球場時段，取消預約時也會回頭呼叫邀約（見 3.1 的說明）。全部共用同一個資料庫。
 
 ### 3.1 模組與責任
 
@@ -93,8 +93,10 @@ PostgreSQL（9 張資料表，時段唯一約束）
 | auth | 註冊登入、JWT、個人資料、分級、管理員端點 | 無 |
 | penalties | 信譽扣分與紀錄、信譽門檻檢查 | auth |
 | venues | 球場、場地、時段、搜尋與距離排序 | auth |
-| reservations | 預約、取消、付款狀態、預約者到場確認 | venues、penalties |
+| reservations | 預約、取消、付款狀態、預約者到場確認 | venues、penalties、invitations |
 | invitations | 邀約單、報名、退出、結算、出席確認 | reservations、penalties、auth |
+
+reservations 與 invitations 互相呼叫：invitations 取得預約資訊用 reservations 的 service；取消預約時，reservations 在同一交易內呼叫 `invitations.cancel_for_reservation`（見 docs/03 第 4 章），由邀約模組判斷邀約是否已鎖定。兩邊的 `service.py` 不可在檔案最上方互相 `import`（會造成循環匯入），其中一邊要在函式內才 import。
 
 ### 3.2 一次零打的流程
 
