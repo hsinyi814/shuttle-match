@@ -1,7 +1,50 @@
-"""帳號服務（假實作）。真實作由成員 4 完成：密碼雜湊、JWT、停權與審核狀態檢查。"""
+"""帳號服務。
+
+已實作：login、get_request_user（feat/auth-jwt）。
+其餘仍是假資料：register、levels、me 屬任務 2；admin 屬任務 7；credit 屬任務 7b。
+"""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth.models import User
+from app.auth.security import DUMMY_HASH, create_access_token, verify_password
 from app.deps import CurrentUser
 from app.errors import AppError
 from app.penalties import service as penalties_service
+
+# 帳號狀態 -> 錯誤碼（docs/04 第 1、2 章；PR #12 決議 #14、#15）
+_BLOCKED_STATUS = {"pending": "ACCOUNT_PENDING", "suspended": "ACCOUNT_SUSPENDED"}
+
+
+def _ensure_not_blocked(user: User) -> None:
+    code = _BLOCKED_STATUS.get(user.status)
+    if code:
+        raise AppError(code)
+
+
+def login(db: Session, data) -> dict:
+    """先驗密碼，密碼正確才檢查帳號狀態，避免密碼錯時透露帳號是否待審或停權。"""
+    user = db.scalar(select(User).where(User.account == data.account))
+    if user is None:
+        verify_password(data.password, DUMMY_HASH)
+        raise AppError("INVALID_CREDENTIALS")
+    if not verify_password(data.password, user.password_hash):
+        raise AppError("INVALID_CREDENTIALS")
+    _ensure_not_blocked(user)
+    return {
+        "access_token": create_access_token(user.id),
+        "token_type": "bearer",
+        "user": {"id": user.id, "nickname": user.nickname, "role": user.role},
+    }
+
+
+def get_request_user(db: Session, user_id: int) -> CurrentUser:
+    """每次請求重讀使用者（決議 #15）：停權、改角色立即生效，不必等 token 過期。"""
+    user = db.get(User, user_id)
+    if user is None:
+        raise AppError("AUTH_REQUIRED")
+    _ensure_not_blocked(user)
+    return CurrentUser(id=user.id, nickname=user.nickname, role=user.role)  # type: ignore[arg-type]
 
 LEVELS = [
     {"id": 1, "name": "新手", "description": "剛開始接觸羽球", "sort_order": 1},
@@ -32,16 +75,6 @@ def register(data) -> dict:
         7, account=data.account, nickname=data.nickname, role=data.role,
         level_id=data.level_id, status=status,
     )
-
-
-def login(data) -> dict:
-    if data.password == "wrong":
-        raise AppError("INVALID_CREDENTIALS")
-    return {
-        "access_token": "mock-jwt-token",
-        "token_type": "bearer",
-        "user": {"id": 7, "nickname": "Ann", "role": "player"},
-    }
 
 
 def list_levels() -> list[dict]:
