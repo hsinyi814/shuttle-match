@@ -4,14 +4,26 @@
 """
 import math
 
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
 from app.deps import CurrentUser
 from app.errors import AppError
+from app.invitations.models import Invitation
 from app.penalties import service as penalties_service
 from app.reservations import service as reservations_service
 
 
 def per_person_fee(total_fee: int, headcount: int) -> int:
     return math.ceil(total_fee / headcount)
+
+
+def level_in_use(db: Session, level_id: int) -> bool:
+    """是否有邀約單的分級範圍用到這個分級（給 auth 刪除分級時呼叫，auth 不直接讀 invitations 表）。"""
+    stmt = select(Invitation.id).where(
+        or_(Invitation.min_level_id == level_id, Invitation.max_level_id == level_id)
+    ).limit(1)
+    return db.scalar(stmt) is not None
 
 
 def _summary(invitation_id: int = 12, current_count: int = 1, **over) -> dict:
