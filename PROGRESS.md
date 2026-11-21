@@ -50,8 +50,8 @@
 
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
-| 1 | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核 | NFR-02；BR-13、14 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼；`X-Mock-Role` 移除或僅限測試 | 成員 3 的 1 |
-| 2 | `feat/auth-register-login` | 註冊、登入、個人資料與分級：`POST /auth/register`、`POST /auth/login`、`GET /levels`、`GET·PUT /me` | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試 | 1 |
+| 🟨 1 Draft | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核；登入 `POST /auth/login`（pending、suspended 不能登入） | NFR-02；BR-13、14；UC-01 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼（每次請求重讀使用者）；`X-Mock-Role` 移除。等 docs PR #12 與成員 3 的 1 合併後轉正式 PR | 成員 3 的 1 |
+| 2 | `feat/auth-register-login` | 註冊、個人資料與分級：`POST /auth/register`、`GET /levels`、`GET·PUT /me`（登入已移到 1） | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試 | 1 |
 | 3 | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
 | 3b | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2 |
 | 4 | `feat/invitations-leave-cancel` | 退出 `DELETE /invitations/{id}/join`、取消邀約單 `POST /invitations/{id}/cancel` | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3 |
@@ -67,7 +67,8 @@
 
 | 節 | 端點 | 負責 | 分支 |
 |---|---|---|---|
-| 4.1 | `POST /auth/register`、`POST /auth/login` | 成員 4 | `feat/auth-register-login` |
+| 4.1 | `POST /auth/login` | 成員 4 | `feat/auth-jwt` |
+| 4.1 | `POST /auth/register` | 成員 4 | `feat/auth-register-login` |
 | 4.1 | `GET /levels`、`GET /me`、`PUT /me` | 成員 4 | `feat/auth-register-login` |
 | 4.1 | `GET /me/credit` | 成員 4 | `feat/auth-credit` |
 | 4.1 | `GET /admin/users`、`PUT /admin/users/{id}/status`、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | 成員 4 | `feat/auth-admin` |
@@ -126,7 +127,7 @@
 | ✅ | `.github/copilot-instructions.md`（給 Copilot 的規則） | 成員 1 |
 | ✅ | 前端共用元件與 UI 約定（Money、SlotTime、PageTitle、ReservationCard、InvitationCard、ConfirmButton；見 docs/05-ui-guide.md） | 成員 1 |
 | ⬜ | Alembic 第一支 migration、種子資料 | 成員 3 |
-| ⬜ | JWT 與密碼雜湊（取代 `deps.py` 的假使用者） | 成員 4 |
+| 🟨 | JWT 與密碼雜湊（取代 `deps.py` 的假使用者；`feat/auth-jwt` Draft） | 成員 4 |
 
 ## 後端模組（假資料 → 真邏輯）
 
