@@ -147,7 +147,8 @@ export interface CreateInvitationBody {
 export interface PenaltyRecord {
   id: number
   type: 'participant_no_show' | 'host_no_show' | 'late_cancel' | 'admin_adjust'
-  points: number
+  points: number // 分數變動值：扣分為負數，管理員調整可正可負
+  reason: string | null // 只有 admin_adjust 會有值
   invitation_id: number | null
   reservation_id: number | null
   created_at: string

@@ -58,7 +58,7 @@ def update_me(user: CurrentUser, data) -> dict:
 
 
 def get_credit(user: CurrentUser) -> dict:
-    return {"credit_score": 90, "penalties": penalties_service.list_penalties(user.id)}
+    return {"credit_score": 85, "penalties": penalties_service.list_penalties(user.id)}
 
 
 def list_users(role=None, status=None, q=None) -> dict:
@@ -75,8 +75,21 @@ def adjust_credit(user_id: int, delta: int, reason: str) -> dict:
 
 
 def create_level(data) -> dict:
+    if any(l["name"] == data.name or l["sort_order"] == data.sort_order for l in LEVELS):
+        raise AppError("LEVEL_EXISTS")
     return {"id": 6, "name": data.name, "description": data.description, "sort_order": data.sort_order}
 
 
 def update_level(level_id: int, data) -> dict:
+    if any(
+        l["id"] != level_id and (l["name"] == data.name or l["sort_order"] == data.sort_order)
+        for l in LEVELS
+    ):
+        raise AppError("LEVEL_EXISTS")
     return {"id": level_id, "name": data.name, "description": data.description, "sort_order": data.sort_order}
+
+
+def delete_level(level_id: int) -> None:
+    # 假資料：內建的 1 到 5 級視為仍有使用者或邀約單使用
+    if level_id in {l["id"] for l in LEVELS}:
+        raise AppError("LEVEL_IN_USE")

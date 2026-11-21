@@ -30,5 +30,7 @@ class Penalty(Base):
     invitation_id: Mapped[int | None] = mapped_column(ForeignKey("invitations.id"))
     reservation_id: Mapped[int | None] = mapped_column(ForeignKey("reservations.id"))
     type: Mapped[str] = mapped_column(String(30))
+    # 分數變動值：扣分存負數（如 -10），admin_adjust 可正可負（docs/03）
     points: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(String(200))  # 只有 admin_adjust 填寫
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

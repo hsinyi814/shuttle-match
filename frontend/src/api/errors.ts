@@ -38,6 +38,8 @@ const MESSAGES: Record<string, string> = {
   RESERVATION_HAS_LOCKED_INVITATION: '邀約單已鎖定，無法取消預約',
   ATTENDANCE_NOT_ALLOWED_YET: '現在還不能確認出席',
   ALREADY_CONFIRMED: '出席已經確認過',
+  LEVEL_EXISTS: '分級名稱或排序重複',
+  LEVEL_IN_USE: '這個分級還有人使用，不能刪除',
 }
 
 export function errorMessage(err: unknown): string {

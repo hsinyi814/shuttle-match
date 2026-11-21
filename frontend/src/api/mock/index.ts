@@ -34,7 +34,7 @@ const STATUS: Record<string, number> = {
   RESERVATION_NOT_ACTIVE: 409, RESERVATION_HAS_LOCKED_INVITATION: 409, INVITATION_EXISTS: 409,
   INVITATION_CLOSED: 409, INVITATION_FULL: 409, ALREADY_JOINED: 409, LEVEL_NOT_ALLOWED: 403,
   HOST_CANNOT_LEAVE: 409, INVITATION_LOCKED: 409, ATTENDANCE_NOT_ALLOWED_YET: 409,
-  ALREADY_CONFIRMED: 409,
+  ALREADY_CONFIRMED: 409, CREDIT_TOO_LOW: 403, LEVEL_EXISTS: 409, LEVEL_IN_USE: 409,
 }
 
 function fail(code: string): never {
@@ -73,7 +73,7 @@ const levels: Level[] = [
 const levelName = (id: number) => levels.find((l) => l.id === id)?.name ?? ''
 
 const users: User[] = [
-  { id: 7, account: 'ann', nickname: 'Ann', role: 'player', status: 'active', level_id: 3, credit_score: 90 },
+  { id: 7, account: 'ann', nickname: 'Ann', role: 'player', status: 'active', level_id: 3, credit_score: 85 },
   { id: 9, account: 'bob', nickname: 'Bob', role: 'player', status: 'active', level_id: 2, credit_score: 100 },
   { id: 11, account: 'cat', nickname: 'Cat', role: 'player', status: 'active', level_id: 3, credit_score: 80 },
   { id: 12, account: 'dan', nickname: 'Dan', role: 'player', status: 'active', level_id: 1, credit_score: 100 },
@@ -213,9 +213,22 @@ const invDetail = (i: MockInvitation): InvitationDetail => {
 }
 const invById = (id: number) => invitations.find((i) => i.id === id) ?? fail('NOT_FOUND')
 
+// points 是分數變動值：扣分為負數，admin_adjust 可正可負；reason 只有 admin_adjust 有值
 const penalties: CreditInfo['penalties'] = [
-  { id: 1, type: 'late_cancel', points: 10, invitation_id: null, reservation_id: 18, created_at: '2026-11-08T10:00:00+08:00' },
+  { id: 1, type: 'late_cancel', points: -10, reason: null, invitation_id: null, reservation_id: 18, created_at: '2026-11-19T10:00:00+08:00' },
+  { id: 2, type: 'admin_adjust', points: 5, reason: '申訴成功', invitation_id: null, reservation_id: null, created_at: '2026-11-21T09:00:00+08:00' },
 ]
+let nextPenalty = 3
+const addPenalty = (userId: number, type: CreditInfo['penalties'][number]['type'], points: number, extra: { reservation_id?: number; reason?: string } = {}) => {
+  const u = userById(userId)
+  if (u) u.credit_score = Math.max(0, u.credit_score + points)
+  if (userId === ME) {
+    penalties.push({
+      id: nextPenalty++, type, points, reason: extra.reason ?? null, invitation_id: null,
+      reservation_id: extra.reservation_id ?? null, created_at: new Date().toISOString(),
+    })
+  }
+}
 
 // ── 路由：key 為「方法 路徑」，路徑中的數字 id 以 :id 代替 ──
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
@@ -327,6 +340,8 @@ const routes: Record<string, Handler> = {
     const lateCancel = new Date(`${s.date}T${s.start_time}:00+08:00`).getTime() - Date.now() < 24 * 3600 * 1000
     r.status = 'cancelled'
     s.status = 'open'
+    if (lateCancel && r.mine) addPenalty(ME, 'late_cancel', -10, { reservation_id: r.id })
+    // penalty_points 是正數，表示扣了幾分（docs/04 5.8）
     return { id: r.id, status: 'cancelled', late_cancel: lateCancel, penalty_points: lateCancel ? 10 : 0 }
   },
 
@@ -391,11 +406,12 @@ const routes: Record<string, Handler> = {
   'GET /invitations/:id': ({ ids }) => invDetail(invById(ids[0])),
   'POST /invitations/:id/join': ({ ids }) => {
     const i = invById(ids[0])
+    if (users[0].credit_score < 60) fail('CREDIT_TOO_LOW')
     if (i.status !== 'open') fail('INVITATION_CLOSED')
     if (i.participants.some((x) => x.user_id === ME)) fail('ALREADY_JOINED')
     if (i.participants.length >= i.max_players) fail('INVITATION_FULL')
-    const level = users[0].level_id ?? 0
-    if (level < i.min_level_id || level > i.max_level_id) fail('LEVEL_NOT_ALLOWED')
+    const level = users[0].level_id // 尚未自評（null）或不在範圍內，都回 LEVEL_NOT_ALLOWED
+    if (level === null || level < i.min_level_id || level > i.max_level_id) fail('LEVEL_NOT_ALLOWED')
     i.participants.push(p(ME))
     return { id: i.id, current_count: i.participants.length, per_person_fee: perPerson(i), my_status: 'joined' }
   },
@@ -411,8 +427,7 @@ const routes: Record<string, Handler> = {
     const i = invById(ids[0])
     if (!i.participants.some((x) => x.user_id === ME && x.is_host)) fail('FORBIDDEN')
     if (i.status !== 'open') fail('INVITATION_LOCKED')
-    i.status = 'cancelled'
-    invReservation(i).invitation_id = null
+    i.status = 'cancelled' // 預約的 invitation_id 保留：取消後不能再對同一筆預約發起邀約
     return invSummary(i)
   },
   'POST /invitations/:id/attendance': ({ ids, body }) => {
@@ -466,18 +481,28 @@ const routes: Record<string, Handler> = {
   },
   'POST /admin/users/:id/credit-adjust': ({ ids, body }) => {
     const u = userById(ids[0]) ?? fail('NOT_FOUND')
-    u.credit_score += (body as { delta: number }).delta
+    const b = body as { delta: number; reason: string }
+    addPenalty(u.id, 'admin_adjust', b.delta, { reason: b.reason })
     return u
   },
   'POST /admin/levels': ({ body }) => {
+    const b = body as Omit<Level, 'id'>
+    if (levels.some((x) => x.name === b.name || x.sort_order === b.sort_order)) fail('LEVEL_EXISTS')
     const l: Level = { id: Math.max(...levels.map((x) => x.id)) + 1, ...(body as Omit<Level, 'id'>) }
     levels.push(l)
     return l
   },
-  'PUT /admin/levels/:id': ({ ids, body }) => Object.assign(levels.find((l) => l.id === ids[0]) ?? fail('NOT_FOUND'), body as object),
+  'PUT /admin/levels/:id': ({ ids, body }) => {
+    const b = body as Omit<Level, 'id'>
+    if (levels.some((x) => x.id !== ids[0] && (x.name === b.name || x.sort_order === b.sort_order))) fail('LEVEL_EXISTS')
+    return Object.assign(levels.find((l) => l.id === ids[0]) ?? fail('NOT_FOUND'), b)
+  },
   'DELETE /admin/levels/:id': ({ ids }) => {
     const idx = levels.findIndex((l) => l.id === ids[0])
     if (idx < 0) fail('NOT_FOUND')
+    // 有使用者或邀約單使用中的分級不可刪除
+    const inUse = users.some((u) => u.level_id === ids[0]) || invitations.some((i) => i.min_level_id === ids[0] || i.max_level_id === ids[0])
+    if (inUse) fail('LEVEL_IN_USE')
     levels.splice(idx, 1)
     return undefined
   },
