@@ -134,7 +134,7 @@ PostgreSQL（9 張資料表，時段唯一約束）
 | reservations | POST /reservations、GET /me/reservations、DELETE /reservations/{id} | 球友 |
 | reservations（球場方） | GET /venue-owner/reservations、PATCH /reservations/{id}/attendance、PATCH /reservations/{id}/pay-status | 球場方 |
 | invitations | POST /invitations、GET /invitations、GET /invitations/{id}、POST·DELETE /invitations/{id}/join、POST /invitations/{id}/cancel、POST /invitations/{id}/attendance | 球友 |
-| invitations（結算） | POST /admin/invitations/{id}/settle（期中手動，期末改排程） | 管理員 |
+| invitations（結算） | POST /admin/invitations/{id}/settle（正式結算由排程自動執行；手動端點保留給展示與測試） | 管理員 |
 
 常見錯誤碼：SLOT_TAKEN、INVITATION_FULL、LEVEL_NOT_ALLOWED、ALREADY_JOINED、INVITATION_LOCKED、CREDIT_TOO_LOW。完整端點、請求與回應範例見 [04 API 規格書](04-api.md)。
 

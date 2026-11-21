@@ -60,7 +60,8 @@ class MeUpdate(BaseModel):
 class PenaltyRecord(BaseModel):
     id: int
     type: Literal["participant_no_show", "host_no_show", "late_cancel", "admin_adjust"]
-    points: int
+    points: int  # 分數變動值：扣分為負數，管理員調整可正可負
+    reason: str | None  # 只有 admin_adjust 會有值
     invitation_id: int | None
     reservation_id: int | None
     created_at: datetime

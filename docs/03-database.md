@@ -16,7 +16,7 @@
 | reservations | id、user_id、slot_id、total_fee、pay_status（unpaid／paid）、status（active／cancelled／completed／no_show）、created_at、cancelled_at | 預約；同一時段只能有一筆狀態不是 cancelled 的 |
 | invitations | id、reservation_id（唯一）、title、max_players（2 到 20）、min_level_id、max_level_id、settle_at、locked_headcount、locked_at、status（open／locked／completed／cancelled）、created_at | 零打邀約單 |
 | participations | id、invitation_id、user_id、joined_at、attend_status（registered／attended／no_show）、pay_status | 報名紀錄；同邀約單同一人唯一；發起人也有一筆 |
-| penalties | id、user_id、invitation_id（可空）、reservation_id（可空）、type（participant_no_show／host_no_show／late_cancel／admin_adjust）、points、created_at | 扣分紀錄；除 admin_adjust 外，同一事件同一人只能一筆 |
+| penalties | id、user_id、invitation_id（可空）、reservation_id（可空）、type（participant_no_show／host_no_show／late_cancel／admin_adjust）、points、reason（可空）、created_at | 扣分紀錄；points 是分數變動值，扣分存負數（如 −10），admin_adjust 可正可負；reason 只有 admin_adjust 填寫；除 admin_adjust 外，同一事件同一人只能一筆 |
 
 ## 2. DDL（PostgreSQL）
 
@@ -114,7 +114,8 @@ CREATE TABLE penalties (
   invitation_id INT REFERENCES invitations(id),
   reservation_id INT REFERENCES reservations(id),
   type VARCHAR(30) NOT NULL CHECK (type IN ('participant_no_show','host_no_show','late_cancel','admin_adjust')),
-  points INT NOT NULL,
+  points INT NOT NULL,              -- 分數變動值：扣分為負數，admin_adjust 可正可負
+  reason VARCHAR(200),              -- 只有 admin_adjust 填寫
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX uq_penalty_once ON penalties (user_id, type, COALESCE(invitation_id, 0), COALESCE(reservation_id, 0)) WHERE type <> 'admin_adjust';
@@ -132,7 +133,7 @@ CREATE INDEX ix_participations_user ON participations (user_id);
 
 | 目前 | 事件 | 條件 | 結果 |
 |---|---|---|---|
-| active | 球友取消 | 開打前；邀約單未鎖定 | cancelled，時段回到 open，邀約單同步取消；24 小時內取消扣分 |
+| active | 球友取消 | 開打前；沒有邀約單，或邀約單已取消，或邀約單仍開放且未過 settle_at | cancelled，時段回到 open，邀約單同步取消；24 小時內取消扣分 |
 | active | 球場方確認到場 | 開打後 | completed |
 | active | 球場方確認未到 | 開打後 | no_show，預約者扣分 |
 
@@ -140,13 +141,13 @@ CREATE INDEX ix_participations_user ON participations (user_id);
 
 | 目前 | 事件 | 條件 | 結果 |
 |---|---|---|---|
-| open | 報名、退出 | 符合報名條件；發起人不能退出 | 參加者增減 |
-| open | 發起人取消 | 無 | cancelled，預約保留 |
-| open | 預約被取消 | 無 | cancelled |
-| open | 結算 | 到 settle_at | locked，寫入鎖定人數 |
+| open | 報名、退出 | 未過 settle_at；符合報名條件；發起人不能退出 | 參加者增減 |
+| open | 發起人取消 | 未過 settle_at | cancelled，預約保留 |
+| open | 預約被取消 | 未過 settle_at | cancelled |
+| open | 結算 | 排程：到 settle_at；手動結算：不限時間 | locked，寫入鎖定人數 |
 | locked | 發起人確認出席 | 已過開打時間 | completed |
 
-鎖定後的邀約單不能取消，其預約也不能取消。
+已過 settle_at 但排程還沒執行的 open 邀約單，一律視同已鎖定：不能報名、退出、取消，其預約也不能取消。鎖定或完成的邀約單不能取消，其預約也不能取消。取消後的邀約單仍佔用 reservation_id 的唯一約束，同一筆預約不能再發起。
 
 ## 4. 規則演算法
 
@@ -178,9 +179,7 @@ book(user, slot_id):
 cancel_reservation(user, reservation_id, now):
   begin transaction
     r = select reservation for update; require r.user_id == user.id and r.status == active
-    inv = invitation of r
-    if inv and inv.status == locked: error RESERVATION_HAS_LOCKED_INVITATION
-    if inv and inv.status == open: inv.status = cancelled
+    invitations.cancel_for_reservation(r.id, now)    # 由邀約模組判斷，見下方
     r.status = cancelled; r.cancelled_at = now; slot.status = open
     if now > slot.start - CANCEL_DEADLINE_HOURS:
       apply_penalty(user, late_cancel, PENALTY_LATE_CANCEL, reservation = r)
@@ -195,32 +194,55 @@ create_invitation(host, reservation_id, params):
     r = reservation; require r.user_id == host.id and r.status == active
     require no invitation exists for r                     # INVITATION_EXISTS
     settle_at = slot.start - SETTLE_HOURS; require now < settle_at   # INVITATION_TOO_LATE
-    require 2 <= max_players <= 20 and min_level <= max_level
+    require 2 <= max_players <= 20 and min_level.sort_order <= max_level.sort_order   # VALIDATION_ERROR
     insert invitation(status = open, settle_at)
     insert participation(invitation, host)
   commit
 ```
 
-報名與退出：
+「開放」的定義：`is_open(inv, now) = inv.status == open and now < inv.settle_at`。排程延遲時，過了 settle_at 的單也不能再變更人數。
+
+報名、退出與取消：
 
 ```
-join(user, invitation_id):
+join(user, invitation_id, now):
+  require user.credit_score >= CREDIT_MIN_TO_BOOK      # CREDIT_TOO_LOW（penalties.ensure_can_book，不需要鎖）
   begin transaction
     inv = select invitation for update
-    require user.status == active and user.credit_score >= CREDIT_MIN_TO_BOOK
-    require inv.status == open                       # INVITATION_CLOSED
-    require count(participations) < inv.max_players  # INVITATION_FULL
-    require inv.min_level.sort_order <= user.level.sort_order <= inv.max_level.sort_order
-    insert participation                              # 重複報名由唯一約束擋下
+    require is_open(inv, now)                          # INVITATION_CLOSED
+    require user has no participation in inv           # ALREADY_JOINED（含發起人；唯一約束是最後防線）
+    require count(participations) < inv.max_players    # INVITATION_FULL
+    require user.level_id is not null                  # LEVEL_NOT_ALLOWED（未自評）
+    require inv.min_level.sort_order <= user.level.sort_order <= inv.max_level.sort_order   # LEVEL_NOT_ALLOWED
+    insert participation
   commit
 
-leave(user, invitation_id):
-  require inv.status == open                          # 否則 INVITATION_LOCKED
-  require user is not the host                        # HOST_CANNOT_LEAVE
-  delete participation
+leave(user, invitation_id, now):
+  begin transaction
+    inv = select invitation for update
+    require is_open(inv, now)                          # INVITATION_LOCKED
+    require user is not the host                       # HOST_CANNOT_LEAVE
+    delete participation
+  commit
+
+cancel(host, invitation_id, now):
+  begin transaction
+    inv = select invitation for update
+    require host owns the reservation                  # FORBIDDEN
+    require is_open(inv, now)                          # INVITATION_LOCKED
+    inv.status = cancelled                             # 預約保留在發起人名下
+  commit
+
+cancel_for_reservation(reservation_id, now):           # 由 cancel_reservation 在同一交易內呼叫
+  inv = select invitation where reservation_id for update
+  if inv is null or inv.status == cancelled: return
+  if not is_open(inv, now): error RESERVATION_HAS_LOCKED_INVITATION   # locked、completed 或已過 settle_at
+  inv.status = cancelled
 ```
 
-結算（排程每分鐘執行，重複執行不出錯）：
+帳號狀態不在 service 檢查：每次請求由 get_current_user 重讀使用者，suspended、pending 直接回 403。
+
+結算（排程每分鐘呼叫 invitations 的 settle_due，重複執行不出錯；手動結算端點只供展示與測試，不檢查 settle_at，對單一張 open 的邀約單做同樣的鎖定）：
 
 ```
 settle_due(now):
@@ -237,7 +259,9 @@ settle_due(now):
 confirm_attendance(host, invitation_id, marks):
   begin transaction
     inv = select invitation for update
-    require host owns the reservation, inv.status == locked, now >= slot.start   # ATTENDANCE_NOT_ALLOWED_YET
+    require host owns the reservation                  # FORBIDDEN
+    if inv.status == completed: error ALREADY_CONFIRMED
+    require inv.status == locked and now >= slot.start   # ATTENDANCE_NOT_ALLOWED_YET
     require marks cover every participant except the host
     for each participation except host:
       set attend_status from marks
@@ -250,9 +274,13 @@ confirm_host_attendance(owner, reservation_id, result):
   if attended: reservation.status = completed
   if no_show: reservation.status = no_show; apply_penalty(host, host_no_show, PENALTY_HOST, reservation)
 
-apply_penalty(user, type, points, ref):
-  insert into penalties on conflict do nothing
-  if inserted: user.credit_score = max(0, user.credit_score - points)
+apply_penalty(user, type, points, ref):              # points 傳正數的扣分值（設定檔的 PENALTY_*）
+  insert into penalties(points = -points) on conflict do nothing
+  if inserted: update users set credit_score = GREATEST(0, credit_score - points)   # 單一 UPDATE，不先讀再寫
+
+adjust_credit(user, delta, reason):                  # 管理員調整，不受唯一索引限制
+  insert into penalties(type = admin_adjust, points = delta, reason = reason)
+  update users set credit_score = GREATEST(0, credit_score + delta)
 ```
 
 ## 5. 後端設定

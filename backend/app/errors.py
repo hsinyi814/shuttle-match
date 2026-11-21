@@ -28,7 +28,9 @@ ERRORS: dict[str, tuple[int, str]] = {
     "HOST_CANNOT_LEAVE": (409, "發起人不能退出，只能取消邀約單"),
     "INVITATION_LOCKED": (409, "邀約單已鎖定，不可退出或取消"),
     "ATTENDANCE_NOT_ALLOWED_YET": (409, "尚未到可確認出席的時間或狀態不符"),
-    "ALREADY_CONFIRMED": (409, "出席已經確認過"),
+    "ALREADY_CONFIRMED": (409, "出席或到場已經確認過"),
+    "LEVEL_EXISTS": (409, "分級名稱或排序重複"),
+    "LEVEL_IN_USE": (409, "分級仍被使用者或邀約單使用，不可刪除"),
 }
 
 

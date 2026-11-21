@@ -77,4 +77,5 @@ def update_level(level_id: int, body: LevelIn):
 
 @router.delete("/admin/levels/{level_id}", status_code=204, dependencies=[admin_only])
 def delete_level(level_id: int):
+    service.delete_level(level_id)
     return Response(status_code=204)
