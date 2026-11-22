@@ -109,8 +109,8 @@
 | 2 | `feat/frontend-s09-invitation-detail` | S-09 邀約詳情與報名、退出、取消 | S-09；UC-07 | 六個錯誤碼都有提示；只顯示暱稱與分級（NFR-06）；報名後人數與每人金額更新 | 1 |
 | ✅ 已完成 | ~~`feat/frontend-s07-invitation-new`~~（11/22） | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間；從 S-06 進來時網址帶 `?reservation_id=<預約 id>`，用它呼叫 `getReservation` 取得時段與費用，缺少時提示並回 S-06 | 無 |
 | 4 | `feat/frontend-s13-slot-manage` | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉 | 無 |
-| 5 | `feat/frontend-s14-owner-reservations` | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
-| 5b | `feat/frontend-s14-owner-actions` | S-14 期末處理：確認預約者到場或未到（`PATCH /reservations/{id}/attendance`）、更新付款狀態（`PATCH /reservations/{id}/pay-status`） | S-14；UC-08、12 | 未到要先確認再送出（用 `ConfirmButton`）；操作後清單更新；錯誤碼有提示 | 5 |
+| ✅ 已完成 | ~~`feat/frontend-s14-owner-reservations`~~（11/22） | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s14-owner-actions`~~（11/22，併入 `feat/frontend-s14-owner-reservations`） | S-14 期末處理：確認預約者到場或未到（`PATCH /reservations/{id}/attendance`）、更新付款狀態（`PATCH /reservations/{id}/pay-status`） | S-14；UC-08、12 | 未到要先確認再送出（用 `ConfirmButton`）；操作後清單更新；錯誤碼有提示 | 5 |
 | 6 | `feat/frontend-s10-s11` | S-10 出席確認與參加者付款狀態（`PATCH /invitations/{id}/participants/{user_id}/pay-status`）、S-11 信譽紀錄 `GET /me/credit`（期末） | S-10、11；UC-08、09 | 每位參加者都要標記才能送出；重複送出顯示 `ALREADY_CONFIRMED` 的提示 | 成員 4 的 6 |
 | 7 | `feat/frontend-s15-s17-admin` | S-15 到 S-17 管理員三個畫面（期末） | S-15 到 17；UC-14 到 17 | 審核、停權、調整信譽、分級維護 | 成員 4 的 7 |
 | 8 | `feat/test-e2e` | E2E 與前端單元測試（期末） | docs/01 第二章 | 主流程自動化通過 | 前面畫面完成 |
@@ -157,7 +157,7 @@
 | ⬜ | S-11 信譽紀錄（期末） | 成員 2 |
 | ⬜ | S-12 球場與場地管理 | 成員 1 |
 | ⬜ | S-13 時段與價格管理 | 成員 2 |
-| ⬜ | S-14 球場方預約清單 | 成員 2 |
+| ✅ | S-14 球場方預約清單 | 成員 2 |
 | ⬜ | S-15 球場方審核（期末） | 成員 2 |
 | ⬜ | S-16 使用者與信譽管理（期末） | 成員 2 |
 | ⬜ | S-17 分級定義（期末） | 成員 2 |
