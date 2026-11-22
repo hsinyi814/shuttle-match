@@ -1,7 +1,7 @@
 """零打邀約服務。
 
-已實作（任務 3）：發起 create、報名 join；給 reservations 的 cancel_for_reservation、invitation_id_for_reservation。
-仍是假資料：列表與詳情（任務 3b）、退出與取消（任務 4）、結算（任務 5）、出席確認（任務 6）。
+已實作：發起 create、報名 join；給 reservations 的 cancel_for_reservation、invitation_id_for_reservation（任務 3）；
+退出 leave、取消 cancel（任務 4）。仍是假資料：列表與詳情（任務 3b）、結算（任務 5）、出席確認（任務 6）。
 
 模組依賴（docs/01 3.1、docs/03 ADR-07）：
 - reservations 和 invitations 互相呼叫，所以 reservations 一律在函式內 import（見 _reservations()），
@@ -12,7 +12,7 @@ import math
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -189,6 +189,40 @@ def join(db: Session, user: CurrentUser, invitation_id: int, now: datetime) -> d
     }
 
 
+# ---- 退出與取消（UC-07；docs/03 leave、cancel；docs/04 5.5；決議 2） ----
+
+def leave(db: Session, user: CurrentUser, invitation_id: int, now: datetime) -> None:
+    """鎖單 → 不開放（含已過 settle_at）INVITATION_LOCKED → 發起人 HOST_CANNOT_LEAVE → 刪除參加紀錄。
+    沒報名的人退出不做事（和前端 mock 一致，重送也安全）。"""
+    inv = _lock(db, invitation_id)
+    if not is_open(inv, now):
+        raise AppError("INVITATION_LOCKED")
+    res = _reservations().get_reservation_summary(db, inv.reservation_id)
+    if res["user_id"] == user.id:
+        raise AppError("HOST_CANNOT_LEAVE")
+    db.execute(
+        delete(Participation).where(
+            Participation.invitation_id == inv.id, Participation.user_id == user.id
+        )
+    )
+    db.commit()
+
+
+def cancel(db: Session, user: CurrentUser, invitation_id: int, now: datetime) -> dict:
+    """鎖單 → 不是預約者本人 FORBIDDEN → 不開放（含已過 settle_at）INVITATION_LOCKED → 改 cancelled。
+    預約保留在發起人名下；參加紀錄保留。"""
+    inv = _lock(db, invitation_id)
+    res = _reservations().get_reservation_summary(db, inv.reservation_id)
+    if res["user_id"] != user.id:
+        raise AppError("FORBIDDEN")
+    if not is_open(inv, now):
+        raise AppError("INVITATION_LOCKED")
+    inv.status = "cancelled"
+    db.commit()
+    db.refresh(inv)
+    return _summary(db, inv, res)
+
+
 # ---- 給 reservations 呼叫（docs/03 cancel_reservation、cancel_for_reservation；決議 2、3、7） ----
 
 def cancel_for_reservation(db: Session, reservation_id: int, now: datetime) -> None:
@@ -257,19 +291,6 @@ def get_detail(user: CurrentUser, invitation_id: int) -> dict:
         ],
         "my_status": "not_joined",
     }
-
-
-def leave(user: CurrentUser, invitation_id: int) -> None:
-    if invitation_id == 998:
-        raise AppError("INVITATION_LOCKED")
-    if invitation_id == 997:
-        raise AppError("HOST_CANNOT_LEAVE")
-
-
-def cancel(user: CurrentUser, invitation_id: int) -> dict:
-    if invitation_id == 998:
-        raise AppError("INVITATION_LOCKED")
-    return _fake_summary(invitation_id, 3, status="cancelled")
 
 
 def confirm_attendance(user: CurrentUser, invitation_id: int, data) -> dict:
