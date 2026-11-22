@@ -107,7 +107,7 @@
 |---|---|---|---|---|---|
 | ✅ 已完成 | ~~`feat/frontend-s08-invitation-list`~~（11/8） | S-08 邀約列表：篩選與邀約卡片（人數 n/上限、每人金額） | S-08；UC-07 | 空清單有畫面；卡片欄位與 docs/04 5.4 一致 | 無（先接 mock） |
 | 2 | `feat/frontend-s09-invitation-detail` | S-09 邀約詳情與報名、退出、取消 | S-09；UC-07 | 六個錯誤碼都有提示；只顯示暱稱與分級（NFR-06）；報名後人數與每人金額更新 | 1 |
-| 3 | `feat/frontend-s07-invitation-new` | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間；從 S-06 進來時網址帶 `?reservation_id=<預約 id>`，用它呼叫 `getReservation` 取得時段與費用，缺少時提示並回 S-06 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s07-invitation-new`~~（11/22） | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間；從 S-06 進來時網址帶 `?reservation_id=<預約 id>`，用它呼叫 `getReservation` 取得時段與費用，缺少時提示並回 S-06 | 無 |
 | 4 | `feat/frontend-s13-slot-manage` | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉 | 無 |
 | 5 | `feat/frontend-s14-owner-reservations` | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
 | 5b | `feat/frontend-s14-owner-actions` | S-14 期末處理：確認預約者到場或未到（`PATCH /reservations/{id}/attendance`）、更新付款狀態（`PATCH /reservations/{id}/pay-status`） | S-14；UC-08、12 | 未到要先確認再送出（用 `ConfirmButton`）；操作後清單更新；錯誤碼有提示 | 5 |
@@ -150,7 +150,7 @@
 | ✅ | S-04 球場詳情與時段選擇 | 成員 1 |
 | ✅ | S-05 預約確認 | 成員 1 |
 | ✅ | S-06 我的預約 | 成員 1 |
-| ⬜ | S-07 發起邀約 | 成員 2 |
+| ✅ | S-07 發起邀約 | 成員 2 |
 | ✅ | S-08 邀約列表（分頁待補） | 成員 2 |
 | ⬜ | S-09 邀約詳情 | 成員 2 |
 | ⬜ | S-10 出席確認（期末） | 成員 2 |
