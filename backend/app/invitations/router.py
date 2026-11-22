@@ -1,7 +1,10 @@
 from datetime import date as Date
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy.orm import Session
 
+from app.database import get_db
 from app.deps import CurrentUser, require_roles
 from app.invitations import service
 from app.invitations.schemas import (
@@ -14,9 +17,19 @@ router = APIRouter(tags=["invitations"])
 player = Depends(require_roles("player"))
 
 
+def get_now() -> datetime:
+    """目前時間（UTC）。業務規則的時間判斷都用這個傳進 service，測試可以換掉。"""
+    return datetime.now(timezone.utc)
+
+
 @router.post("/invitations", response_model=InvitationSummary, status_code=201)
-def create_invitation(body: InvitationCreate, user: CurrentUser = player):
-    return service.create(user, body)
+def create_invitation(
+    body: InvitationCreate,
+    user: CurrentUser = player,
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+):
+    return service.create(db, user, body, now)
 
 
 @router.get("/invitations", response_model=Page[InvitationSummary], dependencies=[player])
@@ -42,8 +55,13 @@ def get_invitation(invitation_id: int, user: CurrentUser = player):
 
 
 @router.post("/invitations/{invitation_id}/join", response_model=JoinOut)
-def join_invitation(invitation_id: int, user: CurrentUser = player):
-    return service.join(user, invitation_id)
+def join_invitation(
+    invitation_id: int,
+    user: CurrentUser = player,
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+):
+    return service.join(db, user, invitation_id, now)
 
 
 @router.delete("/invitations/{invitation_id}/join", status_code=204)
