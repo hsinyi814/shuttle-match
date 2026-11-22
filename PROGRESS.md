@@ -96,7 +96,7 @@
 | ✅ 已完成 | ~~`feat/frontend-s05-reserve`~~ | S-05 預約確認 | S-05；UC-04 | `SLOT_TAKEN` 顯示「這個時段剛被預約了，請重新選擇」並可返回重選 | 2 |
 | ✅ 已完成 | ~~`feat/frontend-s06-my-reservations`~~ | S-06 我的預約：取消、發起邀約入口，並顯示我發起與我參加的邀約（`GET /me/invitations`） | S-06；UC-05；docs/04 4.4 | 取消後清單更新；已發起邀約的預約不再顯示發起入口；我的邀約可點進 S-09；錯誤碼有提示 | 3 |
 | 5 | `feat/frontend-s02-profile` | S-02 個人資料與分級自評（附各級說明） | S-02；UC-02 | 顯示分級說明；儲存後有提示 | 無 |
-| 6 | `feat/frontend-s12-venue-manage` | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s12-venue-manage`~~ | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
 | 7 | `feat/frontend-s01-register` | S-01 補註冊與角色選擇 | S-01；UC-01 | 球場方註冊後提示「待審核」 | 無 |
 | 8 | `feat/frontend-s03-gps` | S-03 補 GPS 距離排序 | S-03；UC-03 | 不授權定位時退回關鍵字搜尋 | 無 |
 | 9 | `feat/frontend-openapi-types` | 用後端 OpenAPI 產生型別，取代手寫的 `api/types.ts` | docs/01 第七章 | `npm run typecheck` 通過 | 後端 API 穩定後 |
@@ -155,7 +155,7 @@
 | ✅ | S-09 邀約詳情 | 成員 2 |
 | ⬜ | S-10 出席確認（期末） | 成員 2 |
 | ⬜ | S-11 信譽紀錄（期末） | 成員 2 |
-| ⬜ | S-12 球場與場地管理 | 成員 1 |
+| ✅ | S-12 球場與場地管理 | 成員 1 |
 | ✅ | S-13 時段與價格管理 | 成員 2 |
 | ✅ | S-14 球場方預約清單 | 成員 2 |
 | ⬜ | S-15 球場方審核（期末） | 成員 2 |
