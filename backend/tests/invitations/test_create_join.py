@@ -188,6 +188,12 @@ def test_join_matches_docs_example(client, make_invitation, world):
     assert r.json() == {"id": inv["id"], "current_count": 4, "per_person_fee": 300, "my_status": "joined"}
 
 
+@pytest.mark.parametrize("fee, n, expected", [(1200, 3, 400), (1000, 3, 334), (1200, 1, 1200), (999, 2, 500)])
+def test_per_person_fee_rounds_up(fee, n, expected):
+    """每人應付 = ceil(總費用 ÷ 人數)，人數含發起人（BR-07）。"""
+    assert inv_service.per_person_fee(fee, n) == expected
+
+
 def test_join_fee_rounds_up(client, make_invitation):
     inv = make_invitation(fee=1000)
     r = _join(client, inv["id"], 9)

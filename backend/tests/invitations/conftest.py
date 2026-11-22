@@ -7,6 +7,7 @@
 - reservations.get_reservation_summary(db, reservation_id)
 - reservations.get_reservation_summaries(db, reservation_ids)（批次版）
 - venues.get_venue_coords(db, venue_ids)（ADR-09）
+- penalties.apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None) -> bool
 """
 import itertools
 from datetime import datetime, timedelta, timezone
@@ -87,6 +88,21 @@ def fake_get_venue_coords(db, venue_ids):
     return {r.id: {"latitude": float(r.latitude), "longitude": float(r.longitude)} for r in rows}
 
 
+def fake_apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None):
+    """照 docs/03 與決議 12：points 傳正數，存負數；on conflict do nothing，真的插入才扣分；不 commit。"""
+    new_id = db.scalar(text(
+        "INSERT INTO penalties (user_id, type, points, invitation_id, reservation_id) "
+        "VALUES (:u, :t, :p, :i, :r) "
+        "ON CONFLICT (user_id, type, COALESCE(invitation_id, 0), COALESCE(reservation_id, 0)) "
+        "WHERE type <> 'admin_adjust' DO NOTHING RETURNING id"),
+        {"u": user_id, "t": type_, "p": -points, "i": invitation_id, "r": reservation_id})
+    if new_id is None:
+        return False
+    db.execute(text("UPDATE users SET credit_score = GREATEST(0, credit_score - :p) WHERE id = :u"),
+               {"p": points, "u": user_id})
+    return True
+
+
 def fake_ensure_can_book(db, user_id):
     score = db.scalar(text("SELECT credit_score FROM users WHERE id = :id"), {"id": user_id})
     if score < settings.credit_min_to_book:
@@ -99,12 +115,13 @@ def member3_calls(monkeypatch):
     calls = []
 
     def spy(name, fn):
-        def wrapper(*args):
-            calls.append((name, args[1:]))  # 第一個參數是 db
-            return fn(*args)
+        def wrapper(*args, **kwargs):
+            calls.append((name, args[1:] + ((kwargs,) if kwargs else ())))  # 第一個參數是 db
+            return fn(*args, **kwargs)
         return wrapper
 
     monkeypatch.setattr(penalties_service, "ensure_can_book", spy("ensure_can_book", fake_ensure_can_book))
+    monkeypatch.setattr(penalties_service, "apply_penalty", spy("apply_penalty", fake_apply_penalty))
     monkeypatch.setattr(
         reservations_service, "lock_active_for_host",
         spy("lock_active_for_host", fake_lock_active_for_host), raising=False,
