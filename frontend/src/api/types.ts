@@ -215,3 +215,9 @@ export interface LevelInput {
   description?: string | null
   sort_order: number
 }
+
+/** 從 S-04 導到 S-05 時，用 router state 帶過去的資料（沒有 GET /slots/{id}，重新整理 S-05 會遺失，需導回 S-04） */
+export interface ReserveLocationState {
+  venue: { id: number; name: string }
+  slot: Slot
+}

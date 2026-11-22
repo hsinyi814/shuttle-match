@@ -5,6 +5,7 @@
 //   owner   球場方     admin  管理員      其他帳號  球友 Ann
 //   pending 回 ACCOUNT_PENDING    banned 回 ACCOUNT_SUSPENDED
 import { ApiError } from '../errors'
+import { addDays, taipeiToday } from '../../utils/format'
 import type {
   AttendanceMark,
   CreditInfo,
@@ -102,16 +103,21 @@ const courts: MockCourt[] = [
   { id: 11, venue_id: 3, court_no: 'A2', floor_type: 'PU', status: 'active' },
   { id: 12, venue_id: 4, court_no: 'B1', floor_type: 'PU', status: 'active' },
 ]
+// 時段日期相對於「今天（Asia/Taipei）」，避免 mock 日期過期後畫面變空
+const dayFromNow = (n: number) => addDays(taipeiToday(), n)
 const slots: MockSlot[] = [
-  { id: 45, court_id: 10, date: '2026-11-20', start_time: '19:00', end_time: '21:00', price: 1200, status: 'booked' },
-  { id: 46, court_id: 10, date: '2026-11-20', start_time: '21:00', end_time: '23:00', price: 900, status: 'open' },
-  { id: 47, court_id: 11, date: '2026-11-21', start_time: '09:00', end_time: '11:00', price: 600, status: 'booked' },
-  { id: 48, court_id: 11, date: '2026-11-21', start_time: '19:00', end_time: '21:00', price: 1500, status: 'booked' },
-  { id: 49, court_id: 12, date: '2026-11-22', start_time: '10:00', end_time: '12:00', price: 800, status: 'booked' },
-  { id: 50, court_id: 10, date: '2026-11-22', start_time: '19:00', end_time: '21:00', price: 1000, status: 'booked' },
-  { id: 51, court_id: 12, date: '2026-11-23', start_time: '14:00', end_time: '16:00', price: 1200, status: 'booked' },
-  { id: 52, court_id: 11, date: '2026-11-24', start_time: '19:00', end_time: '21:00', price: 1100, status: 'open' },
-  { id: 53, court_id: 12, date: '2026-11-22', start_time: '14:00', end_time: '16:00', price: 800, status: 'open' },
+  { id: 45, court_id: 10, date: dayFromNow(2), start_time: '19:00', end_time: '21:00', price: 1200, status: 'booked' },
+  { id: 46, court_id: 10, date: dayFromNow(2), start_time: '21:00', end_time: '23:00', price: 900, status: 'open' },
+  { id: 47, court_id: 11, date: dayFromNow(3), start_time: '09:00', end_time: '11:00', price: 600, status: 'booked' },
+  { id: 48, court_id: 11, date: dayFromNow(3), start_time: '19:00', end_time: '21:00', price: 1500, status: 'booked' },
+  { id: 49, court_id: 12, date: dayFromNow(4), start_time: '10:00', end_time: '12:00', price: 800, status: 'booked' },
+  { id: 50, court_id: 10, date: dayFromNow(4), start_time: '19:00', end_time: '21:00', price: 1000, status: 'booked' },
+  { id: 51, court_id: 12, date: dayFromNow(5), start_time: '14:00', end_time: '16:00', price: 1200, status: 'booked' },
+  { id: 52, court_id: 11, date: dayFromNow(6), start_time: '19:00', end_time: '21:00', price: 1100, status: 'open' },
+  { id: 53, court_id: 12, date: dayFromNow(4), start_time: '14:00', end_time: '16:00', price: 800, status: 'open' },
+  { id: 54, court_id: 10, date: dayFromNow(0), start_time: '19:00', end_time: '21:00', price: 1000, status: 'open' },
+  { id: 55, court_id: 11, date: dayFromNow(0), start_time: '21:00', end_time: '23:00', price: 800, status: 'open' },
+  { id: 56, court_id: 11, date: dayFromNow(1), start_time: '19:00', end_time: '21:00', price: 1100, status: 'open' },
 ]
 let nextVenue = 5, nextCourt = 13, nextSlot = 60
 
