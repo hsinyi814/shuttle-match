@@ -5,6 +5,8 @@
 - penalties.ensure_can_book(db, user_id)
 - reservations.lock_active_for_host(db, host_id, reservation_id)
 - reservations.get_reservation_summary(db, reservation_id)
+- reservations.get_reservation_summaries(db, reservation_ids)（批次版）
+- venues.get_venue_coords(db, venue_ids)（ADR-09）
 """
 import itertools
 from datetime import datetime, timedelta, timezone
@@ -19,6 +21,7 @@ from app.invitations import router as invitations_router
 from app.main import app
 from app.penalties import service as penalties_service
 from app.reservations import service as reservations_service
+from app.venues import service as venues_service
 from tests.conftest import API, bearer
 
 TPE = ZoneInfo("Asia/Taipei")
@@ -68,6 +71,22 @@ def fake_get_reservation_summary(db, reservation_id):
     return _res_info(row)
 
 
+def fake_get_reservation_summaries(db, reservation_ids):
+    if not reservation_ids:
+        return {}
+    rows = db.execute(text(_RES_SQL.text.replace("WHERE r.id = :id", "WHERE r.id = ANY(:ids)")),
+                      {"ids": list(reservation_ids)}).all()
+    return {row.id: _res_info(row) for row in rows}
+
+
+def fake_get_venue_coords(db, venue_ids):
+    if not venue_ids:
+        return {}
+    rows = db.execute(text("SELECT id, latitude, longitude FROM venues WHERE id = ANY(:ids)"),
+                      {"ids": list(venue_ids)}).all()
+    return {r.id: {"latitude": float(r.latitude), "longitude": float(r.longitude)} for r in rows}
+
+
 def fake_ensure_can_book(db, user_id):
     score = db.scalar(text("SELECT credit_score FROM users WHERE id = :id"), {"id": user_id})
     if score < settings.credit_min_to_book:
@@ -93,6 +112,13 @@ def member3_calls(monkeypatch):
     monkeypatch.setattr(
         reservations_service, "get_reservation_summary",
         spy("get_reservation_summary", fake_get_reservation_summary),
+    )
+    monkeypatch.setattr(
+        reservations_service, "get_reservation_summaries",
+        spy("get_reservation_summaries", fake_get_reservation_summaries), raising=False,
+    )
+    monkeypatch.setattr(
+        venues_service, "get_venue_coords", spy("get_venue_coords", fake_get_venue_coords), raising=False,
     )
     return calls
 
@@ -121,7 +147,18 @@ class World:
             {"v": self.venue_id})
         db.commit()
 
-    def reservation(self, user_id=7, start: datetime | None = None, fee=1200, status="active") -> int:
+    def venue(self, name, lat, lng, court_no="A1") -> int:
+        """再開一間球館（指定座標）與一個場地，回傳場地 id，給 reservation(court_id=...) 用。"""
+        vid = self.db.scalar(text(
+            "INSERT INTO venues (owner_id, name, address, latitude, longitude) "
+            "VALUES (2, :n, '地址', :lat, :lng) RETURNING id"), {"n": name, "lat": lat, "lng": lng})
+        cid = self.db.scalar(text(
+            "INSERT INTO courts (venue_id, court_no) VALUES (:v, :c) RETURNING id"), {"v": vid, "c": court_no})
+        self.db.commit()
+        return cid
+
+    def reservation(self, user_id=7, start: datetime | None = None, fee=1200, status="active",
+                    court_id: int | None = None) -> int:
         """預設開打時間＝3 天後早上 8 點起（台北時間），每次往後錯開 1 小時，同一天最晚 19:00。"""
         if start is None:
             n = next(self._n)
@@ -132,7 +169,7 @@ class World:
         sid = self.db.scalar(text(
             "INSERT INTO time_slots (court_id, slot_date, start_time, end_time, price, status) "
             "VALUES (:c, :d, :s, :e, :p, 'booked') RETURNING id"),
-            {"c": self.court_id, "d": start.date(), "s": start.time(), "e": end.time(), "p": fee})
+            {"c": court_id or self.court_id, "d": start.date(), "s": start.time(), "e": end.time(), "p": fee})
         rid = self.db.scalar(text(
             "INSERT INTO reservations (user_id, slot_id, total_fee, status) VALUES (:u, :s, :f, :st) RETURNING id"),
             {"u": user_id, "s": sid, "f": fee, "st": status})
@@ -177,8 +214,8 @@ def invitation_body(reservation_id, **over):
 @pytest.fixture
 def make_invitation(client, world):
     """用 API 發起一張邀約單，回傳摘要物件。"""
-    def make(host_id=7, fee=1200, start=None, **over):
-        rid = world.reservation(user_id=host_id, fee=fee, start=start)
+    def make(host_id=7, fee=1200, start=None, court_id=None, **over):
+        rid = world.reservation(user_id=host_id, fee=fee, start=start, court_id=court_id)
         r = client.post(f"{API}/invitations", json=invitation_body(rid, **over), headers=bearer(host_id))
         assert r.status_code == 201, r.json()
         return r.json()
