@@ -1,7 +1,7 @@
 """帳號服務。
 
 已實作：login、get_request_user（feat/auth-jwt）；register、list_levels、get_me、update_me（任務 2）；
-管理員端點與 apply_credit_change（任務 7）。get_credit 仍是假資料，屬任務 7b。
+管理員端點與 apply_credit_change（任務 7）；get_credit（任務 7b）。
 """
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -144,9 +144,14 @@ def apply_credit_change(db: Session, user_id: int, delta: int) -> int:
     return new_score
 
 
-def get_credit(user: CurrentUser) -> dict:
-    # 假資料，任務 7b 改成讀 users.credit_score 與 penalties.list_penalties
-    return {"credit_score": 85, "penalties": penalties_service.list_penalties(user.id)}
+def get_credit(db: Session, user: CurrentUser) -> dict:
+    """信譽分數與扣分紀錄（docs/04 5.8；UC-09）。
+
+    分數讀 users；紀錄由 penalties 提供（ADR-08：auth 只在這裡和 credit-adjust 呼叫 penalties），只回自己的。
+    points 是分數變動值：扣分為負數，admin_adjust 可正可負（決議 12）。
+    """
+    me = _load_user(db, user.id)
+    return {"credit_score": me.credit_score, "penalties": penalties_service.list_penalties(db, user.id)}
 
 
 # ---- 管理員（UC-14～17；docs/04 4.1、5.7） ----
