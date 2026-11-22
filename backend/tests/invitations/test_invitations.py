@@ -1,3 +1,5 @@
+"""仍是假資料的端點：列表與詳情（任務 3b）、退出與取消（任務 4）、出席確認（任務 6）、結算（任務 5）。
+發起與報名見 test_create_join.py。"""
 import pytest
 
 from app.invitations.service import per_person_fee
@@ -9,43 +11,11 @@ def test_per_person_fee_rounds_up(fee, n, expected):
     assert per_person_fee(fee, n) == expected
 
 
-def test_create_matches_docs_example(client):
-    body = {"reservation_id": 18, "title": "週五晚間零打", "max_players": 8, "min_level_id": 2, "max_level_id": 4}
-    r = client.post(f"{API}/invitations", json=body, headers=headers())
-    assert r.status_code == 201
-    data = r.json()
-    assert data["current_count"] == 1 and data["per_person_fee"] == 1200
-    assert data["settle_at"].startswith("2026-11-20T17:00:00")
-
-
-def test_create_rejects_bad_max_players(client):
-    body = {"reservation_id": 18, "title": "x", "max_players": 21, "min_level_id": 2, "max_level_id": 4}
-    assert client.post(f"{API}/invitations", json=body, headers=headers()).status_code == 422
-
-
-def test_create_already_exists(client):
-    body = {"reservation_id": 999, "title": "x", "max_players": 8, "min_level_id": 2, "max_level_id": 4}
-    assert client.post(f"{API}/invitations", json=body, headers=headers()).json()["code"] == "INVITATION_EXISTS"
-
-
 def test_list_and_detail(client):
     assert client.get(f"{API}/invitations", headers=headers()).json()["total"] == 2
     d = client.get(f"{API}/invitations/12", headers=headers()).json()
     assert d["my_status"] == "not_joined" and d["participants"][0]["is_host"] is True
     assert "account" not in d["participants"][0]  # NFR-06：只顯示暱稱與分級
-
-
-def test_join_matches_docs_example(client):
-    r = client.post(f"{API}/invitations/12/join", headers=headers())
-    assert r.json() == {"id": 12, "current_count": 4, "per_person_fee": 300, "my_status": "joined"}
-
-
-@pytest.mark.parametrize("inv_id,code", [
-    (999, "INVITATION_FULL"), (998, "INVITATION_CLOSED"),
-    (997, "LEVEL_NOT_ALLOWED"), (996, "ALREADY_JOINED"),
-])
-def test_join_errors(client, inv_id, code):
-    assert client.post(f"{API}/invitations/{inv_id}/join", headers=headers()).json()["code"] == code
 
 
 def test_leave(client):
