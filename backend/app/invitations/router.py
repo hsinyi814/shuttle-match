@@ -65,14 +65,24 @@ def join_invitation(
 
 
 @router.delete("/invitations/{invitation_id}/join", status_code=204)
-def leave_invitation(invitation_id: int, user: CurrentUser = player):
-    service.leave(user, invitation_id)
+def leave_invitation(
+    invitation_id: int,
+    user: CurrentUser = player,
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+):
+    service.leave(db, user, invitation_id, now)
     return Response(status_code=204)
 
 
 @router.post("/invitations/{invitation_id}/cancel", response_model=InvitationSummary)
-def cancel_invitation(invitation_id: int, user: CurrentUser = player):
-    return service.cancel(user, invitation_id)
+def cancel_invitation(
+    invitation_id: int,
+    user: CurrentUser = player,
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+):
+    return service.cancel(db, user, invitation_id, now)
 
 
 @router.post("/invitations/{invitation_id}/attendance", response_model=AttendanceOut)

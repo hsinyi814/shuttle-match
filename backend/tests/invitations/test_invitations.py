@@ -1,5 +1,5 @@
-"""仍是假資料的端點：列表與詳情（任務 3b）、退出與取消（任務 4）、出席確認（任務 6）。
-發起與報名見 test_create_join.py；結算見 test_settle.py。"""
+"""仍是假資料的端點：列表與詳情（任務 3b）、出席確認（任務 6）。
+發起與報名見 test_create_join.py；退出與取消見 test_leave_cancel.py；結算見 test_settle.py。"""
 import pytest
 
 from app.invitations.service import per_person_fee
@@ -18,14 +18,7 @@ def test_list_and_detail(client):
     assert "account" not in d["participants"][0]  # NFR-06：只顯示暱稱與分級
 
 
-def test_leave(client):
-    assert client.delete(f"{API}/invitations/12/join", headers=headers()).status_code == 204
-    assert client.delete(f"{API}/invitations/998/join", headers=headers()).json()["code"] == "INVITATION_LOCKED"
-    assert client.delete(f"{API}/invitations/997/join", headers=headers()).json()["code"] == "HOST_CANNOT_LEAVE"
-
-
-def test_cancel_and_attendance(client):
-    assert client.post(f"{API}/invitations/12/cancel", headers=headers()).json()["status"] == "cancelled"
+def test_attendance(client):
     marks = {"marks": [{"user_id": 9, "result": "attended"}, {"user_id": 11, "result": "no_show"}]}
     r = client.post(f"{API}/invitations/12/attendance", json=marks, headers=headers())
     assert r.json() == {"status": "completed", "penalties": [{"user_id": 11, "type": "participant_no_show", "points": 10}]}
