@@ -1,5 +1,5 @@
-"""仍是假資料的端點：列表與詳情（任務 3b）、退出與取消（任務 4）、出席確認（任務 6）、結算（任務 5）。
-發起與報名見 test_create_join.py。"""
+"""仍是假資料的端點：列表與詳情（任務 3b）、退出與取消（任務 4）、出席確認（任務 6）。
+發起與報名見 test_create_join.py；結算見 test_settle.py。"""
 import pytest
 
 from app.invitations.service import per_person_fee
@@ -29,9 +29,3 @@ def test_cancel_and_attendance(client):
     marks = {"marks": [{"user_id": 9, "result": "attended"}, {"user_id": 11, "result": "no_show"}]}
     r = client.post(f"{API}/invitations/12/attendance", json=marks, headers=headers())
     assert r.json() == {"status": "completed", "penalties": [{"user_id": 11, "type": "participant_no_show", "points": 10}]}
-
-
-def test_settle_admin_only(client):
-    assert client.post(f"{API}/admin/invitations/12/settle", headers=headers()).status_code == 403
-    r = client.post(f"{API}/admin/invitations/12/settle", headers=headers("admin"))
-    assert r.json()["status"] == "locked" and r.json()["per_person_fee"] == 400
