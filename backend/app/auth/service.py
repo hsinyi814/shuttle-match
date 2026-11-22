@@ -3,7 +3,7 @@
 已實作：login、get_request_user（feat/auth-jwt）；register、list_levels、get_me、update_me（任務 2）；
 管理員端點與 apply_credit_change（任務 7）。get_credit 仍是假資料，屬任務 7b。
 """
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,6 @@ from app.auth.security import DUMMY_HASH, create_access_token, hash_password, ve
 from app.config import settings
 from app.deps import CurrentUser
 from app.errors import AppError
-from app.invitations import service as invitations_service
 from app.penalties import service as penalties_service
 
 # 帳號狀態 -> 錯誤碼（docs/04 第 1、2 章；PR #12 決議 #14、#15）
@@ -208,44 +207,82 @@ def _ensure_level_unique(db: Session, name: str, sort_order: int, exclude_id: in
         raise AppError("LEVEL_EXISTS")
 
 
-def _commit_or(db: Session, code: str) -> None:
-    """唯一約束、外鍵是最後防線：先查過仍撞到（同時操作）時轉成對應的錯誤碼。"""
+# PostgreSQL 的 SQLSTATE
+_UNIQUE_VIOLATION = "23505"
+_FK_VIOLATION = "23503"
+
+
+def _sqlstate(exc: IntegrityError) -> str | None:
+    return getattr(exc.orig, "sqlstate", None)
+
+
+def _commit_level(db: Session) -> None:
+    """唯一約束、外鍵是最後防線：重複 → LEVEL_EXISTS；仍被參照 → LEVEL_IN_USE。"""
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        code = {_UNIQUE_VIOLATION: "LEVEL_EXISTS", _FK_VIOLATION: "LEVEL_IN_USE"}.get(_sqlstate(exc))
+        if code is None:
+            raise
         raise AppError(code) from None
 
 
-def _load_level(db: Session, level_id: int) -> Level:
-    level = db.get(Level, level_id)
+def _lock_level(db: Session, level_id: int) -> Level:
+    """鎖住分級這一列（FOR UPDATE）。別的交易要新增參照這個分級的使用者或邀約單時，
+    外鍵檢查需要這一列的 KEY SHARE 鎖，會等到這裡提交，所以判斷完到提交之間不會多出新的參照。"""
+    level = db.get(Level, level_id, with_for_update=True)
     if level is None:
         raise AppError("NOT_FOUND")
     return level
+
+
+def _level_referenced(db: Session, level_id: int) -> bool:
+    """分級是否被任何資料參照（使用者的 level_id、邀約單的分級範圍）。
+
+    auth 不呼叫其他模組、也不讀別人的表（docs/01 3.1），所以交給資料庫的外鍵判斷：
+    在 savepoint 裡試刪這個分級，外鍵擋下代表有人參照；不論結果都回滾，不會真的刪掉。
+    呼叫前要先 _lock_level。
+    """
+    savepoint = db.begin_nested()
+    try:
+        db.execute(
+            delete(Level).where(Level.id == level_id),
+            execution_options={"synchronize_session": False},
+        )
+    except IntegrityError as exc:
+        savepoint.rollback()
+        if _sqlstate(exc) == _FK_VIOLATION:
+            return True
+        raise
+    savepoint.rollback()
+    return False
 
 
 def create_level(db: Session, data) -> Level:
     _ensure_level_unique(db, data.name, data.sort_order)
     level = Level(name=data.name, description=data.description, sort_order=data.sort_order)
     db.add(level)
-    _commit_or(db, "LEVEL_EXISTS")
+    _commit_level(db)
     db.refresh(level)
     return level
 
 
 def update_level(db: Session, level_id: int, data) -> Level:
-    level = _load_level(db, level_id)
+    """只改名稱或說明照常允許；改 sort_order 時，被使用者或邀約單使用中回 LEVEL_IN_USE，
+    因為邀約單的分級範圍和報名檢查都依 sort_order 比對，改了會讓既有資料的意思跟著變。"""
+    level = _lock_level(db, level_id)
     _ensure_level_unique(db, data.name, data.sort_order, exclude_id=level_id)
+    if data.sort_order != level.sort_order and _level_referenced(db, level_id):
+        raise AppError("LEVEL_IN_USE")
     level.name, level.description, level.sort_order = data.name, data.description, data.sort_order
-    _commit_or(db, "LEVEL_EXISTS")
+    _commit_level(db)
     db.refresh(level)
     return level
 
 
 def delete_level(db: Session, level_id: int) -> None:
-    level = _load_level(db, level_id)
-    used_by_user = db.scalar(select(User.id).where(User.level_id == level_id).limit(1)) is not None
-    if used_by_user or invitations_service.level_in_use(db, level_id):
-        raise AppError("LEVEL_IN_USE")
+    """有使用者或邀約單參照時由外鍵擋下，轉成 LEVEL_IN_USE（auth 不讀別人的表）。"""
+    level = _lock_level(db, level_id)
     db.delete(level)
-    _commit_or(db, "LEVEL_IN_USE")
+    _commit_level(db)
