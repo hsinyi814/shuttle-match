@@ -4,6 +4,7 @@ import type {
   CourtInput,
   Page,
   Slot,
+  SlotStatus,
   SlotInput,
   SlotUpdate,
   VenueDetail,
@@ -15,7 +16,9 @@ import type {
 export const searchVenues = (params: { q?: string; lat?: number; lng?: number; page?: number } = {}) =>
   get<Page<VenueListItem>>('/venues', params)
 export const getVenue = (id: number) => get<VenueDetail>(`/venues/${id}`)
-export const getVenueSlots = (id: number, date?: string) => get<Slot[]>(`/venues/${id}/slots`, { date })
+// status 預設 open；'all' 只有該球場的球場方能帶（S-13），其他人回 FORBIDDEN
+export const getVenueSlots = (id: number, date?: string, status?: SlotStatus | 'all') =>
+  get<Slot[]>(`/venues/${id}/slots`, { date, status })
 
 // 球場方（S-12、S-13）
 export const getMyVenues = () => get<VenueDetail[]>('/me/venues')

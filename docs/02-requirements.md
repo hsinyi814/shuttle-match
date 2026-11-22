@@ -107,7 +107,7 @@
 | S-10 | 出席確認 | 發起人 | 成員 2 | 期末 | 參加者清單、出席與未出席標記、送出 | POST /invitations/{id}/attendance |
 | S-11 | 信譽紀錄 | 球友 | 成員 2 | 期末 | 目前分數、扣分紀錄 | GET /me/credit |
 | S-12 | 球場與場地管理 | 球場方 | 成員 1 | 期中 | 球場表單、場地清單 | GET /me/venues、POST·PUT /venues、POST·PUT /courts |
-| S-13 | 時段與價格管理 | 球場方 | 成員 2 | 期中 | 月曆、新增與調價、開放與關閉 | POST /courts/{id}/slots、PUT·DELETE /slots/{id} |
+| S-13 | 時段與價格管理 | 球場方 | 成員 2 | 期中 | 月曆、新增與調價、開放與關閉 | GET /venues/{id}/slots?status=all、POST /courts/{id}/slots、PUT·DELETE /slots/{id} |
 | S-14 | 球場方預約清單 | 球場方 | 成員 2 | 期中看、期末處理 | 新預約、到場確認、付款狀態 | GET /venue-owner/reservations、PATCH /reservations/{id}/attendance、PATCH /reservations/{id}/pay-status |
 | S-15 | 球場方審核 | 管理員 | 成員 2 | 期末 | 待審核清單、核准（不通過則不操作，帳號維持待審核） | GET /admin/users、PUT /admin/users/{id}/status |
 | S-16 | 使用者與信譽管理 | 管理員 | 成員 2 | 期末 | 搜尋使用者、調整信譽、停權 | GET /admin/users、POST /admin/users/{id}/credit-adjust、PUT /admin/users/{id}/status |
