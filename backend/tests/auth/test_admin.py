@@ -1,5 +1,7 @@
 """管理員端點與 apply_credit_change（任務 7；UC-14～17；docs/04 4.1、5.7；決議 12、13、15、16、17）。
 
+分級是否被使用由資料庫外鍵判斷，auth 不讀 invitations 的表（docs/01 3.1）。
+
 penalties.adjust_credit 是成員 3 的方法，main 上還沒有（CLAUDE.local.md 工作流程第 5 條）：
 這裡用 monkeypatch 換成照 docs/03 第 4 章寫的假版本，成員 3 的版本合併後拿掉 fake_adjust_credit，改用真的跑。
 """
@@ -11,7 +13,6 @@ from sqlalchemy import text
 
 from app.auth import service as auth_service
 from app.errors import AppError
-from app.invitations import service as invitations_service
 from app.penalties import service as penalties_service
 from tests.conftest import API, PASSWORD, bearer, headers
 
@@ -416,33 +417,38 @@ def test_update_level_not_found(client):
     assert r.status_code == 404 and r.json()["code"] == "NOT_FOUND"
 
 
+def _level_exists(db, level_id):
+    return _scalar(db, "SELECT count(*) FROM levels WHERE id = :i", i=level_id) == 1
+
+
 def test_delete_unused_level(client, db):
     # 種子使用者只用到 2、3 級
     r = client.delete(f"{API}/admin/levels/1", headers=ADMIN)
     assert r.status_code == 204 and r.content == b""
-    assert _scalar(db, "SELECT count(*) FROM levels WHERE id = 1") == 0
+    assert not _level_exists(db, 1)
 
 
 def test_delete_level_used_by_user(client, db):
+    """被使用者的 level_id 參照：外鍵擋下，轉成 LEVEL_IN_USE。"""
     r = client.delete(f"{API}/admin/levels/3", headers=ADMIN)
     assert r.status_code == 409 and r.json()["code"] == "LEVEL_IN_USE"
-    assert _scalar(db, "SELECT count(*) FROM levels WHERE id = 3") == 1
+    assert _level_exists(db, 3)
 
 
 @pytest.mark.parametrize("level_id", [4, 5])
 def test_delete_level_used_by_invitation(client, db, level_id):
+    """被邀約單的 min_level_id、max_level_id 參照（沒有使用者用 4、5 級）：外鍵擋下，轉成 LEVEL_IN_USE。"""
     _make_invitation(db, min_level_id=4, max_level_id=5)
     r = client.delete(f"{API}/admin/levels/{level_id}", headers=ADMIN)
     assert r.status_code == 409 and r.json()["code"] == "LEVEL_IN_USE"
+    assert _level_exists(db, level_id)
 
 
-def test_delete_level_foreign_key_is_last_defense(client, db, monkeypatch):
-    """level_in_use 漏判（例如剛好有人同時建立邀約單）時，由外鍵擋下，仍回 LEVEL_IN_USE。"""
-    _make_invitation(db, min_level_id=4, max_level_id=5)
-    monkeypatch.setattr(invitations_service, "level_in_use", lambda db_, level_id: False)
-    r = client.delete(f"{API}/admin/levels/4", headers=ADMIN)
-    assert r.status_code == 409 and r.json()["code"] == "LEVEL_IN_USE"
-    assert _scalar(db, "SELECT count(*) FROM levels WHERE id = 4") == 1
+def test_delete_level_after_reference_removed(client, db):
+    """使用者改了分級之後，原本的分級就能刪。"""
+    db.execute(text("UPDATE users SET level_id = 3 WHERE level_id = 2"))
+    db.commit()
+    assert client.delete(f"{API}/admin/levels/2", headers=ADMIN).status_code == 204
 
 
 def test_delete_level_not_found(client):
@@ -450,11 +456,102 @@ def test_delete_level_not_found(client):
     assert r.status_code == 404 and r.json()["code"] == "NOT_FOUND"
 
 
-# ---- invitations.level_in_use ----
+# ---- 修改使用中分級的 sort_order ----
 
-def test_level_in_use(db):
-    assert invitations_service.level_in_use(db, 4) is False
+def _put_level(client, level_id, name, sort_order, description=None):
+    body = {"name": name, "sort_order": sort_order, "description": description}
+    return client.put(f"{API}/admin/levels/{level_id}", json=body, headers=ADMIN)
+
+
+def _level_row(db, level_id):
+    db.rollback()
+    return tuple(db.execute(text("SELECT name, description, sort_order FROM levels WHERE id = :i"), {"i": level_id}).one())
+
+
+def test_change_sort_order_of_level_used_by_user(client, db):
+    r = _put_level(client, 3, "中階", 30)
+    assert r.status_code == 409 and r.json()["code"] == "LEVEL_IN_USE"
+    assert _level_row(db, 3) == ("中階", "具備基本戰術", 3)
+
+
+@pytest.mark.parametrize("level_id", [4, 5])
+def test_change_sort_order_of_level_used_by_invitation(client, db, level_id):
     _make_invitation(db, min_level_id=4, max_level_id=5)
-    assert invitations_service.level_in_use(db, 4) is True
-    assert invitations_service.level_in_use(db, 5) is True
-    assert invitations_service.level_in_use(db, 1) is False
+    r = _put_level(client, level_id, "改名", 40 + level_id)
+    assert r.status_code == 409 and r.json()["code"] == "LEVEL_IN_USE"
+    # 整筆不改，名稱也不會先改掉；分級也沒有被試刪的動作刪掉
+    assert _level_row(db, level_id)[2] == level_id and _level_row(db, level_id)[0] != "改名"
+
+
+@pytest.mark.parametrize("level_id", [3, 4])
+def test_rename_level_in_use_is_allowed(client, db, level_id):
+    """只改名稱或說明，排序不變，使用中也允許。"""
+    _make_invitation(db, min_level_id=4, max_level_id=5)
+    r = _put_level(client, level_id, "新名稱", level_id, "新說明")
+    assert r.status_code == 200
+    assert _level_row(db, level_id) == ("新名稱", "新說明", level_id)
+
+
+def test_change_sort_order_of_unused_level_is_allowed(client, db):
+    # 1 級沒有使用者也沒有邀約單
+    r = _put_level(client, 1, "新手", 50)
+    assert r.status_code == 200 and r.json()["sort_order"] == 50
+    assert _level_row(db, 1)[2] == 50
+    assert [l["id"] for l in client.get(f"{API}/levels").json()][-1] == 1
+
+
+def test_duplicate_checked_before_in_use(client):
+    """排序同時重複又使用中時，回 LEVEL_EXISTS。"""
+    r = _put_level(client, 3, "中階", 4)
+    assert r.status_code == 409 and r.json()["code"] == "LEVEL_EXISTS"
+
+
+def test_level_probe_waits_for_new_reference(session_factory, client, db):
+    """管理員鎖住分級判斷時，另一個交易要把使用者改成這個分級，會等管理員提交後才繼續，
+    所以「判斷沒人用 → 改排序」之間不會多出新的參照。"""
+    from app.auth import service as svc
+
+    admin_tx = session_factory()
+    try:
+        level = svc._lock_level(admin_tx, 1)
+        assert svc._level_referenced(admin_tx, 1) is False
+
+        done = threading.Event()
+
+        def other():
+            with session_factory() as s:
+                s.execute(text("UPDATE users SET level_id = 1 WHERE id = 9"))
+                s.commit()
+            done.set()
+
+        t = threading.Thread(target=other)
+        t.start()
+        assert not done.wait(0.5)  # 被鎖擋住
+        level.sort_order = 50
+        admin_tx.commit()
+        t.join(5)
+        assert done.is_set()
+    finally:
+        admin_tx.close()
+    assert _level_row(db, 1)[2] == 50
+
+
+# ---- 模組邊界 ----
+
+def test_auth_does_not_import_lower_modules():
+    """docs/01 3.1：auth 是最底層，不呼叫 venues、reservations、invitations。"""
+    import ast
+    from pathlib import Path
+
+    import app.auth
+
+    imported = set()
+    for path in Path(app.auth.__file__).parent.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+                imported.update(f"{node.module}.{a.name}" for a in node.names)
+            elif isinstance(node, ast.Import):
+                imported.update(a.name for a in node.names)
+    for mod in ("venues", "reservations", "invitations"):
+        assert not any(name.startswith(f"app.{mod}") for name in imported), mod
