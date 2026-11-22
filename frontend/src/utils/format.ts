@@ -8,12 +8,28 @@ export function formatMoney(value: number): string {
   return `${value.toLocaleString('zh-TW')} 元`
 }
 
-/** ("2026-11-20", "19:00", "21:00") → "11/20（五）19:00–21:00" */
-export function formatSlot(date: string, startTime: string, endTime: string): string {
+/** "2026-11-20" → "11/20（五）" */
+export function formatDay(date: string): string {
   const [, m, d] = date.split('-').map(Number)
   // 日期字串本身沒有時區，用 UTC 取星期才不會因本機時區差一天
   const weekday = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]
-  return `${m}/${d}（${weekday}）${startTime}–${endTime}`
+  return `${m}/${d}（${weekday}）`
+}
+
+/** ("2026-11-20", "19:00", "21:00") → "11/20（五）19:00–21:00" */
+export function formatSlot(date: string, startTime: string, endTime: string): string {
+  return `${formatDay(date)}${startTime}–${endTime}`
+}
+
+/** 今天的日期（YYYY-MM-DD），以 Asia/Taipei 為準，不受使用者本機時區影響（BR-15） */
+export function taipeiToday(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date())
+}
+
+/** ("2026-11-30", 2) → "2026-12-02" */
+export function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
 }
 
 /** ISO 8601 時間戳 → "11/20 17:00"，一律以 Asia/Taipei 顯示（BR-15） */
