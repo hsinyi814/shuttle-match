@@ -36,22 +36,29 @@ def create_invitation(
 def list_invitations(
     date: Date | None = None,
     level_id: int | None = None,
-    lat: float | None = None,
-    lng: float | None = None,
+    lat: float | None = Query(None, ge=-90, le=90),
+    lng: float | None = Query(None, ge=-180, le=180),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
 ):
-    return service.list_invitations(date, level_id, lat, lng)
+    return service.list_invitations(db, now, date, level_id, lat, lng, page, page_size)
 
 
 @router.get("/me/invitations", response_model=Page[InvitationSummary])
-def my_invitations(user: CurrentUser = player):
-    return service.my_invitations(user)
+def my_invitations(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    user: CurrentUser = player,
+    db: Session = Depends(get_db),
+):
+    return service.my_invitations(db, user, page, page_size)
 
 
 @router.get("/invitations/{invitation_id}", response_model=InvitationDetail)
-def get_invitation(invitation_id: int, user: CurrentUser = player):
-    return service.get_detail(user, invitation_id)
+def get_invitation(invitation_id: int, user: CurrentUser = player, db: Session = Depends(get_db)):
+    return service.get_detail(db, user, invitation_id)
 
 
 @router.post("/invitations/{invitation_id}/join", response_model=JoinOut)

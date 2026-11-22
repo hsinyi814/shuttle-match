@@ -1,12 +1,14 @@
 """零打邀約服務。
 
 已實作：發起 create、報名 join；給 reservations 的 cancel_for_reservation、invitation_id_for_reservation（任務 3）；
-退出 leave、取消 cancel（任務 4）；結算 settle_due、settle（任務 5）。仍是假資料：列表與詳情（任務 3b）、出席確認（任務 6）。
+退出 leave、取消 cancel（任務 4）；結算 settle_due、settle（任務 5）；列表、詳情、我的邀約（任務 3b）。
+仍是假資料：出席確認與參加者付款狀態（任務 6）。
 
 模組依賴（docs/01 3.1、docs/03 ADR-07）：
 - reservations 和 invitations 互相呼叫，所以 reservations 一律在函式內 import（見 _reservations()），
   不放在檔案最上方，避免循環匯入。
-- 不讀其他模組的表：預約與時段資訊找 reservations，使用者與分級找 auth，信譽門檻找 penalties。
+- 不讀其他模組的表：預約與時段資訊找 reservations，使用者與分級找 auth，信譽門檻找 penalties，
+  球場座標找 venues（ADR-09）。
 """
 import math
 from datetime import datetime, timedelta
@@ -271,6 +273,141 @@ def settle(db: Session, invitation_id: int, now: datetime) -> dict:
     }
 
 
+# ---- 列表、詳情、我的邀約（UC-07；docs/04 4.4、5.4、5.5；決議 2、5；NFR-06；ADR-09） ----
+
+def _venues():
+    """venues.service（ADR-09：只用來取球場座標）。venues 不 import invitations，放在函式內只是和 _reservations() 一致。"""
+    from app.venues import service as venues_service
+
+    return venues_service
+
+
+def _distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """兩點的大圓距離（haversine，公里）。"""
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def _page(items: list, page: int, page_size: int, build) -> dict:
+    start = (page - 1) * page_size
+    return {
+        "items": [build(x) for x in items[start:start + page_size]],
+        "page": page,
+        "page_size": page_size,
+        "total": len(items),
+    }
+
+
+def list_invitations(
+    db: Session, now: datetime, date=None, level_id: int | None = None,
+    lat: float | None = None, lng: float | None = None, page: int = 1, page_size: int = 20,
+) -> dict:
+    """預設只回開放中且未過 settle_at 的（決議 2）。
+
+    日期、球場座標都在別的模組，所以先從自己的表取出開放中的單，再批次向 reservations、venues 取資料，
+    在程式裡篩選、排序、分頁。帶 lat、lng 依距離由近到遠；沒帶依開打時間由早到晚。
+    """
+    if (lat is None) != (lng is None):
+        raise _validation_error("lat" if lat is None else "lng", "lat 和 lng 要一起帶")
+    wanted = None
+    if level_id is not None:
+        wanted = auth_service.get_level(db, level_id)
+        if wanted is None:
+            raise _validation_error("level_id", "分級不存在")
+
+    stmt = select(Invitation).where(Invitation.status == "open", Invitation.settle_at > now).order_by(Invitation.id)
+    candidates = list(db.scalars(stmt))
+    infos = _reservations().get_reservation_summaries(db, [inv.reservation_id for inv in candidates])
+    rows = [(inv, infos[inv.reservation_id]) for inv in candidates if inv.reservation_id in infos]
+
+    if date is not None:
+        rows = [(inv, res) for inv, res in rows if res["slot"]["date"] == date]
+    if wanted is not None:
+        # 用分級的 sort_order 比對範圍，不是 id（決議 5）
+        levels: dict[int, int] = {}
+
+        def order(lid: int) -> int:
+            if lid not in levels:
+                levels[lid] = auth_service.get_level(db, lid)["sort_order"]
+            return levels[lid]
+
+        rows = [
+            (inv, res) for inv, res in rows
+            if order(inv.min_level_id) <= wanted["sort_order"] <= order(inv.max_level_id)
+        ]
+
+    if lat is not None:
+        coords = _venues().get_venue_coords(db, sorted({res["venue"]["id"] for _, res in rows}))
+
+        def distance(item):
+            c = coords.get(item[1]["venue"]["id"])
+            # 查不到座標的排在最後
+            return (0, _distance_km(lat, lng, c["latitude"], c["longitude"])) if c else (1, 0.0)
+
+        rows.sort(key=lambda item: (distance(item), item[1]["slot_start"], item[0].id))
+    else:
+        rows.sort(key=lambda item: (item[1]["slot_start"], item[0].id))
+    return _page(rows, page, page_size, lambda item: _summary(db, item[0], item[1]))
+
+
+def my_invitations(db: Session, user: CurrentUser, page: int = 1, page_size: int = 20) -> dict:
+    """我發起的與我參加的（發起人也有參加紀錄），任何狀態；依開打時間由新到舊。"""
+    stmt = (
+        select(Invitation)
+        .join(Participation, Participation.invitation_id == Invitation.id)
+        .where(Participation.user_id == user.id)
+    )
+    mine = list(db.scalars(stmt))
+    infos = _reservations().get_reservation_summaries(db, [inv.reservation_id for inv in mine])
+    rows = [(inv, infos[inv.reservation_id]) for inv in mine if inv.reservation_id in infos]
+    rows.sort(key=lambda item: (item[1]["slot_start"], item[0].id), reverse=True)
+    return _page(rows, page, page_size, lambda item: _summary(db, item[0], item[1]))
+
+
+def get_detail(db: Session, user: CurrentUser, invitation_id: int) -> dict:
+    """摘要物件加上參加者與我的狀態（docs/04 5.5）。
+
+    參加者只回暱稱、分級名稱與是否為發起人，不回帳號或 user_id（NFR-06）。發起人排第一，其餘依報名先後。
+    """
+    inv = db.get(Invitation, invitation_id)
+    if inv is None:
+        raise AppError("NOT_FOUND")
+    res = _reservations().get_reservation_summary(db, inv.reservation_id)
+    host_id = res["user_id"]
+    parts = list(db.scalars(
+        select(Participation).where(Participation.invitation_id == inv.id)
+        .order_by(Participation.joined_at, Participation.id)
+    ))
+    parts.sort(key=lambda p: p.user_id != host_id)  # 穩定排序：發起人移到第一位
+
+    level_names: dict[int, str] = {}
+
+    def level_name(level_id: int | None) -> str | None:
+        if level_id is None:
+            return None
+        if level_id not in level_names:
+            level = auth_service.get_level(db, level_id)
+            level_names[level_id] = level["name"] if level else None
+        return level_names[level_id]
+
+    participants = []
+    for p in parts:
+        brief = auth_service.get_user_brief(db, p.user_id) or {"nickname": "", "level_id": None}
+        participants.append(
+            {"nickname": brief["nickname"], "level": level_name(brief["level_id"]), "is_host": p.user_id == host_id}
+        )
+    if user.id == host_id:
+        my_status = "host"
+    elif any(p.user_id == user.id for p in parts):
+        my_status = "joined"
+    else:
+        my_status = "not_joined"
+    return {**_summary(db, inv, res), "participants": participants, "my_status": my_status}
+
+
 # ---- 給 reservations 呼叫（docs/03 cancel_reservation、cancel_for_reservation；決議 2、3、7） ----
 
 def cancel_for_reservation(db: Session, reservation_id: int, now: datetime) -> None:
@@ -295,51 +432,6 @@ def invitation_id_for_reservation(db: Session, reservation_id: int) -> int | Non
 
 
 # ---- 以下仍是假資料 ----
-
-def _fake_summary(invitation_id: int = 12, current_count: int = 1, **over) -> dict:
-    base = {
-        "id": invitation_id,
-        "title": "週五晚間零打",
-        "status": "open",
-        "venue": {"id": 3, "name": "示範羽球館"},
-        "court_no": "A1",
-        "slot": {"date": "2026-11-20", "start_time": "19:00", "end_time": "21:00"},
-        "max_players": 8,
-        "current_count": current_count,
-        "min_level": {"id": 2, "name": "初階"},
-        "max_level": {"id": 4, "name": "中高階"},
-        "settle_at": "2026-11-20T17:00:00+08:00",
-        "total_fee": 1200,
-        "per_person_fee": per_person_fee(1200, current_count),
-        "host": {"nickname": "Ann"},
-    }
-    base.update(over)
-    return base
-
-
-def list_invitations(date=None, level_id=None, lat=None, lng=None) -> dict:
-    items = [_fake_summary(12, 3), _fake_summary(13, 5, title="週六早場零打")]
-    return {"items": items, "page": 1, "page_size": 20, "total": len(items)}
-
-
-def my_invitations(user: CurrentUser) -> dict:
-    items = [_fake_summary(12, 3)]
-    return {"items": items, "page": 1, "page_size": 20, "total": len(items)}
-
-
-def get_detail(user: CurrentUser, invitation_id: int) -> dict:
-    if invitation_id == 999:
-        raise AppError("NOT_FOUND")
-    return {
-        **_fake_summary(invitation_id, 3),
-        "participants": [
-            {"nickname": "Ann", "level": "中階", "is_host": True},
-            {"nickname": "Bob", "level": "初階", "is_host": False},
-            {"nickname": "Cat", "level": "中階", "is_host": False},
-        ],
-        "my_status": "not_joined",
-    }
-
 
 def confirm_attendance(user: CurrentUser, invitation_id: int, data) -> dict:
     penalties = [
