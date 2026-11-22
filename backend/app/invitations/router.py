@@ -93,15 +93,25 @@ def cancel_invitation(
 
 
 @router.post("/invitations/{invitation_id}/attendance", response_model=AttendanceOut)
-def confirm_attendance(invitation_id: int, body: AttendanceIn, user: CurrentUser = player):
-    return service.confirm_attendance(user, invitation_id, body)
+def confirm_attendance(
+    invitation_id: int,
+    body: AttendanceIn,
+    user: CurrentUser = player,
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+):
+    return service.confirm_attendance(db, user, invitation_id, body, now)
 
 
 @router.patch("/invitations/{invitation_id}/participants/{user_id}/pay-status")
 def set_participant_pay_status(
-    invitation_id: int, user_id: int, body: ParticipantPayIn, user: CurrentUser = player
+    invitation_id: int,
+    user_id: int,
+    body: ParticipantPayIn,
+    user: CurrentUser = player,
+    db: Session = Depends(get_db),
 ):
-    return service.set_participant_pay_status(user, invitation_id, user_id, body.pay_status)
+    return service.set_participant_pay_status(db, user, invitation_id, user_id, body.pay_status)
 
 
 @router.post(
