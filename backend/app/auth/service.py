@@ -6,7 +6,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.models import User
+from app.auth.models import Level, User
 from app.auth.security import DUMMY_HASH, create_access_token, verify_password
 from app.deps import CurrentUser
 from app.errors import AppError
@@ -45,6 +45,24 @@ def get_request_user(db: Session, user_id: int) -> CurrentUser:
         raise AppError("AUTH_REQUIRED")
     _ensure_not_blocked(user)
     return CurrentUser(id=user.id, nickname=user.nickname, role=user.role)  # type: ignore[arg-type]
+
+
+# ---- 給其他模組呼叫（invitations 用，不直接讀 users、levels） ----
+
+def get_level(db: Session, level_id: int) -> dict | None:
+    """分級的 id、名稱與排序；不存在回 None。"""
+    level = db.get(Level, level_id)
+    if level is None:
+        return None
+    return {"id": level.id, "name": level.name, "sort_order": level.sort_order}
+
+
+def get_user_brief(db: Session, user_id: int) -> dict | None:
+    """使用者的暱稱與分級（只給其他模組顯示與比對用，不含帳號，NFR-06）；不存在回 None。"""
+    user = db.get(User, user_id)
+    if user is None:
+        return None
+    return {"id": user.id, "nickname": user.nickname, "level_id": user.level_id}
 
 LEVELS = [
     {"id": 1, "name": "新手", "description": "剛開始接觸羽球", "sort_order": 1},
