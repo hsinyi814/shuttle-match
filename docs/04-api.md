@@ -103,7 +103,7 @@
 | GET | /me/reservations | player | S-06 | 我的預約 |
 | GET | /reservations/{id} | player、venue_owner | S-06、S-14 | 預約詳情，需為預約者或該球場的球場方 |
 | DELETE | /reservations/{id} | player | S-06 | 取消預約，需為預約者 |
-| GET | /venue-owner/reservations | venue_owner | S-14 | 球場方的預約清單：venue_id、date、status |
+| GET | /venue-owner/reservations | venue_owner | S-14 | 球場方的預約清單：venue_id、date、status；不帶 venue_id 時列出自己所有球場的；venue_id 不是自己的球場回 FORBIDDEN、不存在回 NOT_FOUND |
 | PATCH | /reservations/{id}/pay-status | venue_owner | S-14 | 更新付款狀態 |
 | PATCH | /reservations/{id}/attendance | venue_owner | S-14 | 確認預約者到場或未到 |
 
