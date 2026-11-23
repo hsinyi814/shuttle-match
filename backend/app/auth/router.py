@@ -15,8 +15,8 @@ admin_only = Depends(require_roles("admin"))
 
 
 @router.post("/auth/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def register(body: RegisterIn):
-    return service.register(body)
+def register(body: RegisterIn, db: Session = Depends(get_db)):
+    return service.register(db, body)
 
 
 @router.post("/auth/login", response_model=LoginOut)
@@ -25,18 +25,22 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
 
 
 @router.get("/levels", response_model=list[LevelOut])
-def list_levels():
-    return service.list_levels()
+def list_levels(db: Session = Depends(get_db)):
+    return service.list_levels(db)
 
 
 @router.get("/me", response_model=UserOut)
-def get_me(user: CurrentUser = Depends(get_current_user)):
-    return service.get_me(user)
+def get_me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.get_me(db, user)
 
 
 @router.put("/me", response_model=UserOut)
-def update_me(body: MeUpdate, user: CurrentUser = Depends(get_current_user)):
-    return service.update_me(user, body)
+def update_me(
+    body: MeUpdate,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return service.update_me(db, user, body)
 
 
 @router.get("/me/credit", response_model=CreditOut)
