@@ -2,8 +2,7 @@
 
 分級是否被使用由資料庫外鍵判斷，auth 不讀 invitations 的表（docs/01 3.1）。
 
-penalties.adjust_credit 是成員 3 的方法，main 上還沒有（CLAUDE.local.md 工作流程第 5 條）：
-這裡用 monkeypatch 換成照 docs/03 第 4 章寫的假版本，成員 3 的版本合併後拿掉 fake_adjust_credit，改用真的跑。
+penalties.adjust_credit 用成員 3 在 PR #42 的真實作（已合併進 main）。
 """
 import threading
 from datetime import datetime, timedelta, timezone
@@ -19,18 +18,7 @@ from tests.conftest import API, PASSWORD, bearer, headers
 ADMIN = headers("admin")
 
 
-def _fake_adjust_credit(db, user_id, delta, reason):
-    """照約定簽名與 docs/03：寫一筆 admin_adjust（points＝delta 原值、存 reason），透過 auth 改分數，不 commit。"""
-    db.execute(
-        text("INSERT INTO penalties (user_id, type, points, reason) VALUES (:u, 'admin_adjust', :p, :r)"),
-        {"u": user_id, "p": delta, "r": reason},
-    )
-    auth_service.apply_credit_change(db, user_id, delta)
-
-
-@pytest.fixture(autouse=True)
-def fake_adjust_credit(monkeypatch):
-    monkeypatch.setattr(penalties_service, "adjust_credit", _fake_adjust_credit, raising=False)
+_real_adjust_credit = penalties_service.adjust_credit
 
 
 def _scalar(db, sql, **params):
@@ -276,10 +264,10 @@ def test_credit_adjust_unknown_user(client, db):
 def test_credit_adjust_rolls_back_when_penalties_fails(client, db, monkeypatch):
     """penalties 寫到一半失敗時，紀錄和分數都不留下（NFR-04）。"""
     def broken(db_, user_id, delta, reason):
-        _fake_adjust_credit(db_, user_id, delta, reason)
+        _real_adjust_credit(db_, user_id, delta, reason)
         raise AppError("NOT_FOUND")
 
-    monkeypatch.setattr(penalties_service, "adjust_credit", broken, raising=False)
+    monkeypatch.setattr(penalties_service, "adjust_credit", broken)
     assert _adjust(client, 7, -20).status_code == 404
     assert _scalar(db, "SELECT count(*) FROM penalties") == 0
     assert _scalar(db, "SELECT credit_score FROM users WHERE id = 7") == 100
@@ -291,9 +279,9 @@ def test_credit_adjust_calls_agreed_signature(client, monkeypatch):
 
     def spy(db_, user_id, delta, reason):
         calls.append((user_id, delta, reason))
-        _fake_adjust_credit(db_, user_id, delta, reason)
+        _real_adjust_credit(db_, user_id, delta, reason)
 
-    monkeypatch.setattr(penalties_service, "adjust_credit", spy, raising=False)
+    monkeypatch.setattr(penalties_service, "adjust_credit", spy)
     _adjust(client, 9, -3, "遲到")
     assert calls == [(9, -3, "遲到")]
 
