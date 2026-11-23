@@ -37,7 +37,7 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | 🟨 待審 | `feat/db-migration` | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
-| 2 | `feat/venues-search` | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date、status：open 為預設，另有 booked、closed、all；all 只限該球場的球場方）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
+| 🟨 待審 | `feat/venues-search` | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date、status：open 為預設，另有 booked、closed、all；all 只限該球場的球場方）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
 | 3 | `feat/reservations-book` | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
 | 3b | `feat/reservations-list` | `GET /me/reservations`（分頁）、`GET /reservations/{id}` | UC-04、12；docs/04 4.3 | 球友只看得到自己的預約；詳情限預約者或該球場的球場方，否則回 `FORBIDDEN`；回應含 `invitation_id`（沒有則為 null）；S-06 靠這支，期中必做 | 3 |
 | 4 | `feat/reservations-cancel` | 取消預約 `DELETE /reservations/{id}`；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
@@ -134,7 +134,7 @@
 | 狀態 | 模組 | 負責 | 目前 |
 |---|---|---|---|
 | ⬜ | auth：註冊登入、個人資料、分級、管理員端點 | 成員 4 | 假資料 |
-| ⬜ | venues：球場、場地、時段、搜尋與 GPS 排序 | 成員 3 | 假資料 |
+| 🟨 | venues：球場、場地、時段、搜尋與 GPS 排序 | 成員 3 | `feat/venues-search` 待審 |
 | ⬜ | reservations：預約、取消、付款狀態、到場確認 | 成員 3 | 假資料 |
 | ⬜ | invitations：發起、報名、退出、取消、結算、出席確認 | 成員 4 | 假資料（只有每人金額進位公式是真的） |
 | 🟨 | penalties：扣分與信譽門檻 | 成員 3 | `feat/penalties-apply` 待審 |

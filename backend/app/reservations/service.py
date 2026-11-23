@@ -3,11 +3,23 @@
 """
 from app.deps import CurrentUser
 from app.errors import AppError
-from app.venues import service as venues_service
+
+_SLOT = {
+    "id": 45, "court_id": 10, "court_no": "A1", "date": "2026-11-20", "start_time": "19:00",
+    "end_time": "21:00", "price": 1200, "status": "open", "venue": {"id": 3, "name": "示範羽球館"},
+}
+
+
+def _get_slot(slot_id: int) -> dict:
+    if slot_id == 998:
+        raise AppError("SLOT_NOT_OPEN")
+    if slot_id == 999:
+        raise AppError("SLOT_TAKEN")
+    return {**_SLOT, "id": slot_id}
 
 
 def _reservation(reservation_id: int = 18, slot: dict | None = None, **over) -> dict:
-    slot = slot or venues_service.get_slot(45)
+    slot = slot or _get_slot(45)
     base = {
         "id": reservation_id,
         "status": "active",
@@ -29,12 +41,12 @@ def get_reservation_summary(reservation_id: int) -> dict:
 
 
 def create(user: CurrentUser, slot_id: int) -> dict:
-    slot = venues_service.get_slot(slot_id)  # 假資料：998 → SLOT_NOT_OPEN、999 → SLOT_TAKEN
+    slot = _get_slot(slot_id)  # 假資料：998 → SLOT_NOT_OPEN、999 → SLOT_TAKEN
     return _reservation(18, slot)
 
 
 def list_mine(user: CurrentUser) -> dict:
-    items = [_reservation(18), _reservation(19, venues_service.get_slot(46), invitation_id=12)]
+    items = [_reservation(18), _reservation(19, _get_slot(46), invitation_id=12)]
     return {"items": items, "page": 1, "page_size": 20, "total": len(items)}
 
 

@@ -31,6 +31,10 @@
 | CREDIT_TOO_LOW | 403 | 信譽分數低於門檻，不可預約或報名 |
 | NOT_FOUND | 404 | 資源不存在 |
 | VALIDATION_ERROR | 422 | 輸入格式或值不符，details 列出欄位 |
+| COURT_NO_EXISTS | 409 | 同一球場內的場地編號重複 |
+| COURT_CLOSED | 409 | 場地已關閉，不可新增或開放其時段 |
+| SLOT_EXISTS | 409 | 同一場地、日期與開始時間的時段已存在 |
+| HAS_RESERVATION_HISTORY | 409 | 時段曾有預約紀錄（即使已取消），不可刪除，只能關閉 |
 | SLOT_TAKEN | 409 | 時段已被預約 |
 | SLOT_NOT_OPEN | 409 | 時段未開放或已關閉 |
 | RESERVATION_NOT_ACTIVE | 409 | 預約不是有效狀態 |
@@ -84,12 +88,12 @@
 |---|---|---|---|---|
 | GET | /venues | 已登入 | S-03 | 搜尋球場：q、lat、lng、page；帶 lat、lng 時依距離由近到遠排序 |
 | GET | /venues/{id} | 已登入 | S-04 | 球場詳情與場地清單 |
-| GET | /venues/{id}/slots | 已登入 | S-04、S-13 | 某日的時段：date、status；status 可為 open（預設）、booked、closed、all；all 只有該球場的球場方能帶，其他人回 FORBIDDEN |
+| GET | /venues/{id}/slots | 已登入 | S-04、S-13 | 某日的時段：date（預設今天）、status；status 可為 open（預設，且不回已開始的時段）、booked、closed、all；all 只有該球場的球場方能帶，其他人回 FORBIDDEN |
 | GET | /me/venues | venue_owner | S-12 | 我的球場 |
 | POST·PUT | /venues | venue_owner | S-12 | 新增、修改球場，需為擁有者 |
-| POST·PUT | /courts | venue_owner | S-12 | 新增、修改場地（POST /venues/{id}/courts、PUT /courts/{id}） |
+| POST·PUT | /courts | venue_owner | S-12 | 新增、修改場地（POST /venues/{id}/courts、PUT /courts/{id}）；編號重複回 COURT_NO_EXISTS；status 改 closed 時，該場地開放中的時段一併改為 closed，已預約的不受影響；改回 active 時時段維持 closed，由球場方自行開放 |
 | POST | /courts/{id}/slots | venue_owner | S-13 | 新增時段與價格 |
-| PUT·DELETE | /slots/{id} | venue_owner | S-13 | 修改價格或開關；已預約的時段不可修改，只能刪 open 的 |
+| PUT·DELETE | /slots/{id} | venue_owner | S-13 | 修改價格或開關；已預約的時段不可修改（SLOT_TAKEN）；只能刪 open 且從未被預約過的，closed 回 SLOT_NOT_OPEN，曾被預約回 HAS_RESERVATION_HISTORY；場地關閉時不可開放時段（COURT_CLOSED） |
 
 ### 4.3 預約（後端：成員 3）
 
