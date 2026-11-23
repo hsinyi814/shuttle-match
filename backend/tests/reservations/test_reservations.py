@@ -291,6 +291,22 @@ def test_host_no_show_deducts_once(db, w):
     assert reload(db, User, w.ann.id).credit_score == 80
 
 
+def test_concurrent_no_show_deducts_once(db, w, session_factory):
+    """球場方同時送出兩次「未到」：只有一次成功、只扣一次分（NFR-04；PR #44 審核建議）。"""
+    rid = service.create(db, me(w.ann), w.slot.id)["id"]
+    owner, after_start = me(w.owner), start_of(w.slot) + timedelta(hours=3)
+
+    def no_show(session):
+        result = service.confirm_attendance(session, owner, rid, "no_show", now=after_start)
+        return "penalized" if result["penalty"] else "no penalty"
+
+    results = run_together(session_factory, no_show, [() for _ in range(2)])
+    assert sorted(results) == ["ALREADY_CONFIRMED", "penalized"]
+    assert reload(db, User, w.ann.id).credit_score == 80
+    penalties = db.scalar(select(func.count()).select_from(Penalty).where(Penalty.reservation_id == rid))
+    assert penalties == 1
+
+
 def test_attended_completes_without_penalty(db, w):
     rid = service.create(db, me(w.ann), w.slot.id)["id"]
     result = service.confirm_attendance(db, me(w.owner), rid, "attended", now=start_of(w.slot) + timedelta(hours=3))

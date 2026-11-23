@@ -262,6 +262,15 @@ def test_helpers_for_other_modules(db):
     }
 
 
+def test_get_venue_locations_edge_cases(db):
+    """invitations 依距離排序邀約單時依賴的行為（決議 20）：空清單回 {}、不存在的 id 不放進結果、重複 id 只出現一次。"""
+    owner = make_user(db, "owner", role="venue_owner")
+    venue = make_venue(db, owner)
+    assert service.get_venue_locations(db, []) == {}
+    assert service.get_venue_locations(db, [999999]) == {}
+    assert list(service.get_venue_locations(db, [venue.id, 999999, venue.id])) == [venue.id]
+
+
 def test_haversine():
     assert service.haversine_km(24.9651, 121.1910, 24.9651, 121.1910) == 0
     assert 36 < service.haversine_km(24.9676, 121.1945, 25.0330, 121.5654) < 40

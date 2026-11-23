@@ -53,6 +53,14 @@ def _create_database_if_missing(url) -> None:
     admin.dispose()
 
 
+def alembic_config(url) -> Config:
+    """指向測試資料庫的 alembic 設定；configparser 會把 % 當插值符號，所以要跳脫。"""
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False).replace("%", "%%"))
+    return config
+
+
 @pytest.fixture(scope="session")
 def test_engine():
     url = _test_url()
@@ -61,10 +69,7 @@ def test_engine():
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
         conn.execute(text("CREATE SCHEMA public"))
-    config = Config(str(BACKEND_DIR / "alembic.ini"))
-    config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
-    config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False).replace("%", "%%"))
-    command.upgrade(config, "head")
+    command.upgrade(alembic_config(url), "head")
     yield engine
     engine.dispose()
 
