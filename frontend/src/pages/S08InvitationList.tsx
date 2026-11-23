@@ -1,4 +1,4 @@
-import { Col, DatePicker, Row, Select, Space, Switch, Typography, message } from 'antd'
+import { Col, DatePicker, Pagination, Row, Select, Space, Switch, Typography, message } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getLevels } from '../api/auth'
@@ -11,7 +11,8 @@ import { PageTitle } from '../components/PageTitle'
 
 const GEOLOCATION_OPTIONS: PositionOptions = { timeout: 8000, maximumAge: 300000 }
 
-// S-08 邀約列表：依日期、距離、分級篩選。docs/04 沒有半徑參數，距離篩選只負責帶上 lat、lng。
+// S-08 邀約列表：依日期、距離、分級篩選，分頁瀏覽（docs/04：page 預設 1、每頁 20 筆）。
+// docs/04 沒有半徑參數，距離篩選只負責帶上 lat、lng。
 export function S08InvitationList() {
   const [date, setDate] = useState<string>()
   const [levelId, setLevelId] = useState<number>()
@@ -24,6 +25,8 @@ export function S08InvitationList() {
   const [levelsLoading, setLevelsLoading] = useState(true)
   const [items, setItems] = useState<InvitationSummary[]>([])
   const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
 
@@ -45,22 +48,30 @@ export function S08InvitationList() {
     let cancelled = false
     setLoading(true)
     setError(null)
-    listInvitations({ date, level_id: levelId, lat, lng })
+    listInvitations({ date, level_id: levelId, lat, lng, page })
       .then((res) => {
         if (cancelled) return
+        // 停在後面的頁時資料變少（例如邀約截止），這頁已經沒有資料，改看最後一頁
+        const lastPage = Math.max(1, Math.ceil(res.total / res.page_size))
+        if (res.items.length === 0 && page > lastPage) {
+          setPage(lastPage)
+          return
+        }
         setItems(res.items)
         setTotal(res.total)
+        setPageSize(res.page_size)
       })
       .catch((e) => !cancelled && setError(e))
       .finally(() => !cancelled && setLoading(false))
     return () => {
       cancelled = true
     }
-  }, [date, levelId, lat, lng])
+  }, [date, levelId, lat, lng, page])
 
   const handleNearbyChange = (checked: boolean) => {
     // 每次切換都換序號，定位途中關掉開關時，晚到的結果會被忽略
     const requestId = ++locateRequest.current
+    setPage(1)
     setLocationFailed(false)
     setLocating(false)
     if (!checked) {
@@ -76,6 +87,7 @@ export function S08InvitationList() {
       ({ coords: position }) => {
         if (requestId !== locateRequest.current) return
         setCoords({ lat: position.latitude, lng: position.longitude })
+        setPage(1)
         setLocating(false)
       },
       () => {
@@ -96,7 +108,10 @@ export function S08InvitationList() {
             placeholder="全部日期"
             inputReadOnly
             style={{ width: '100%' }}
-            onChange={(value) => setDate(value ? value.format('YYYY-MM-DD') : undefined)}
+            onChange={(value) => {
+              setDate(value ? value.format('YYYY-MM-DD') : undefined)
+              setPage(1)
+            }}
           />
         </Col>
         <Col xs={24} sm={8}>
@@ -106,7 +121,10 @@ export function S08InvitationList() {
             loading={levelsLoading}
             style={{ width: '100%' }}
             value={levelId}
-            onChange={(value?: number) => setLevelId(value)}
+            onChange={(value?: number) => {
+              setLevelId(value)
+              setPage(1)
+            }}
             options={levels.map((level) => ({ value: level.id, label: level.name }))}
           />
         </Col>
@@ -134,10 +152,21 @@ export function S08InvitationList() {
             <InvitationCard invitation={v} />
           </Link>
         ))}
-        {total > items.length && (
-          <Typography.Text type="secondary">
-            共 {total} 筆，目前顯示前 {items.length} 筆，請用篩選縮小範圍
-          </Typography.Text>
+        {total > pageSize && (
+          <Space direction="vertical" align="center" style={{ width: '100%', marginTop: 8 }}>
+            <Pagination
+              simple
+              current={page}
+              pageSize={pageSize}
+              total={total}
+              showSizeChanger={false}
+              onChange={(next) => {
+                setPage(next)
+                window.scrollTo({ top: 0 })
+              }}
+            />
+            <Typography.Text type="secondary">共 {total} 筆</Typography.Text>
+          </Space>
         )}
       </PageState>
     </>
