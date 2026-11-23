@@ -310,3 +310,5 @@ adjust_credit(user, delta, reason):                  # 管理員調整，不受�
 | ADR-06 | 表名用複數，使用者表叫 users | 避開保留字 user |
 | ADR-07 | reservations 與 invitations 互相呼叫（見 docs/01 3.1）：invitations 用 reservations 的 service 取得預約資訊；取消預約時，reservations 在同一交易內呼叫 `invitations.cancel_for_reservation`；預約的回應要帶 invitation_id 時，reservations 呼叫 `invitations.invitation_id_for_reservation` | 邀約單是否已鎖定只有邀約模組能判斷，取消預約和連帶取消邀約單要在同一交易完成。兩邊的 `service.py` 不在檔案最上方互相 import，其中一邊在函式內才 import，避免循環匯入 |
 | ADR-08 | auth 與 penalties 互相呼叫（見 docs/01 3.1）：auth 只在 `POST /admin/users/{id}/credit-adjust` 和 `GET /me/credit` 呼叫 penalties；penalties 改分數時呼叫 `auth.apply_credit_change(db, user_id, delta)` | 這兩支端點依 docs/04 4.1 歸成員 4，決議 18 決定 `/me/credit` 放在 auth 的 router；信譽分數存在 users 表，只能由 auth 修改（單一 UPDATE：`GREATEST(0, credit_score + delta)`）。兩邊的 `service.py` 不在檔案最上方互相 import，其中一邊在函式內才 import，避免循環匯入 |
+| ADR-09 | invitations 呼叫 venues 取得球場座標：`venues.get_venue_locations(db, venue_ids)`，只用在邀約列表的距離排序 | 座標存在 venues 表，模組之間不直接讀對方的表；PROGRESS 的任務表原本就約定由 venues 提供座標方法，docs/01 3.1 跟著補上。若改成經 reservations 轉手，reservations 要多回傳和預約無關的座標，責任不清楚 |
+
