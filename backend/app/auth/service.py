@@ -1,9 +1,9 @@
 """帳號服務。
 
-已實作：login、get_request_user（feat/auth-jwt）；register、list_levels、get_me、update_me（任務 2）。
-其餘仍是假資料：admin 屬任務 7；credit 屬任務 7b。
+已實作：login、get_request_user（feat/auth-jwt）；register、list_levels、get_me、update_me（任務 2）；
+管理員端點與 apply_credit_change（任務 7）。get_credit 仍是假資料，屬任務 7b。
 """
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -146,29 +146,21 @@ def update_me(db: Session, user: CurrentUser, data) -> dict:
     return _user_out(me)
 
 
-# ---- 以下仍是假資料：admin 屬任務 7（roadmap 9）；credit 屬任務 7b ----
+def apply_credit_change(db: Session, user_id: int, delta: int) -> int:
+    """改信譽分數（給 penalties 的 apply_penalty、adjust_credit 呼叫；決議 12）。
 
-def _user(user_id: int = 7, **over) -> dict:
-    base = {
-        "id": user_id,
-        "account": "ann",
-        "nickname": "Ann",
-        "role": "player",
-        "status": "active",
-        "level_id": 3,
-        "credit_score": 100,
-    }
-    base.update(over)
-    return base
-
-
-_FAKE_LEVELS = [
-    {"id": 1, "name": "新手", "sort_order": 1},
-    {"id": 2, "name": "初階", "sort_order": 2},
-    {"id": 3, "name": "中階", "sort_order": 3},
-    {"id": 4, "name": "中高階", "sort_order": 4},
-    {"id": 5, "name": "高階", "sort_order": 5},
-]
+    單一 UPDATE，不先讀再寫，同時多筆扣分也不會互相覆蓋；最低到 0。
+    不 commit，由呼叫端的交易一起提交。回傳更新後的分數；使用者不存在回 NOT_FOUND。
+    """
+    new_score = db.scalar(
+        update(User)
+        .where(User.id == user_id)
+        .values(credit_score=func.greatest(0, User.credit_score + delta))
+        .returning(User.credit_score)
+    )
+    if new_score is None:
+        raise AppError("NOT_FOUND")
+    return new_score
 
 
 def get_credit(user: CurrentUser) -> dict:
@@ -184,58 +176,140 @@ def get_credit(user: CurrentUser) -> dict:
     }
 
 
-def list_users(role=None, status=None, q=None) -> dict:
-    items = [_user(7), _user(9, account="bob", nickname="Bob", level_id=2)]
-    return {"items": items, "page": 1, "page_size": 20, "total": len(items)}
+# ---- 管理員（UC-14～17；docs/04 4.1、5.7） ----
+
+def list_users(db: Session, role=None, status=None, q=None, page: int = 1, page_size: int = 20) -> dict:
+    conds = []
+    if role:
+        conds.append(User.role == role)
+    if status:
+        conds.append(User.status == status)
+    if q and q.strip():
+        # 跳脫 % 和 _，讓使用者輸入的字元照字面比對
+        kw = q.strip().replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_")
+        pattern = f"%{kw}%"
+        conds.append(or_(User.account.ilike(pattern, escape="\\"), User.nickname.ilike(pattern, escape="\\")))
+    total = db.scalar(select(func.count()).select_from(User).where(*conds))
+    users = db.scalars(
+        select(User).where(*conds).order_by(User.id).offset((page - 1) * page_size).limit(page_size)
+    )
+    return {"items": [_user_out(u) for u in users], "page": page, "page_size": page_size, "total": total}
 
 
-def set_user_status(user_id: int, status: str) -> dict:
-    return _user(user_id, status=status)
+def set_user_status(db: Session, admin: CurrentUser, user_id: int, status: str) -> dict:
+    """審核（pending 改 active）、停權（改 suspended）、解除停權（改 active）。
 
-
-def adjust_credit(user_id: int, delta: int, reason: str) -> dict:
-    return _user(user_id, credit_score=100 + delta)
-
-
-def create_level(data) -> dict:
-    if any(l["name"] == data.name or l["sort_order"] == data.sort_order for l in _FAKE_LEVELS):
-        raise AppError("LEVEL_EXISTS")
-    return {"id": 6, "name": data.name, "description": data.description, "sort_order": data.sort_order}
-
-
-def update_level(level_id: int, data) -> dict:
-    if any(
-        l["id"] != level_id and (l["name"] == data.name or l["sort_order"] == data.sort_order)
-        for l in _FAKE_LEVELS
-    ):
-        raise AppError("LEVEL_EXISTS")
-    return {"id": level_id, "name": data.name, "description": data.description, "sort_order": data.sort_order}
-
-
-def delete_level(level_id: int) -> None:
-    # 假資料：內建的 1 到 5 級視為仍有使用者或邀約單使用
-    if level_id in {l["id"] for l in _FAKE_LEVELS}:
-        raise AppError("LEVEL_IN_USE")
-
-
-# ---- 給 penalties 呼叫的信譽介面 --------------------------------------------
-# apply_credit_change 先用成員 3 在 PR #42 暫放的版本（main 上的 penalties 已經會呼叫它）；
-# 成員 4 的版本在 feat/auth-admin（PR #22），合併時以 #22 為準（決議 22）。
-# get_credit_score 在上方「給其他模組呼叫的介面」（決議 22），這裡不重複定義。
-
-
-def apply_credit_change(db: Session, user_id: int, delta: int) -> int:
-    """以單一 UPDATE 改信譽：credit_score = GREATEST(0, credit_score + delta)，回傳新分數。
-
-    不先讀再寫，同時扣分也不會互相蓋掉；不 commit；使用者不存在丟 NOT_FOUND。
+    審核不通過不呼叫這支，帳號維持 pending（決議 17）。停權在下一次請求就生效（決議 15）。
+    管理員不能改自己的狀態，避免把自己停權後沒有管理員能登入。
     """
-    new_score = db.execute(
-        update(User)
-        .where(User.id == user_id)
-        .values(credit_score=func.greatest(0, User.credit_score + delta))
-        .returning(User.credit_score)
-        .execution_options(synchronize_session=False)
-    ).scalar_one_or_none()
-    if new_score is None:
+    if user_id == admin.id:
+        raise AppError("FORBIDDEN", "不能變更自己的帳號狀態")
+    user = db.get(User, user_id, with_for_update=True)
+    if user is None:
         raise AppError("NOT_FOUND")
-    return new_score
+    user.status = status
+    db.commit()
+    db.refresh(user)
+    return _user_out(user)
+
+
+def adjust_credit(db: Session, user_id: int, delta: int, reason: str) -> dict:
+    """管理員調整信譽：penalties 寫一筆 admin_adjust（points＝delta、存 reason），同一交易改分數（決議 12、13）。"""
+    user = _load_user(db, user_id)
+    try:
+        _penalties().adjust_credit(db, user_id, delta, reason)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(user)
+    return _user_out(user)
+
+
+def _ensure_level_unique(db: Session, name: str, sort_order: int, exclude_id: int | None = None) -> None:
+    cond = or_(Level.name == name, Level.sort_order == sort_order)
+    if exclude_id is not None:
+        cond = cond & (Level.id != exclude_id)
+    if db.scalar(select(Level.id).where(cond).limit(1)) is not None:
+        raise AppError("LEVEL_EXISTS")
+
+
+# PostgreSQL 的 SQLSTATE
+_UNIQUE_VIOLATION = "23505"
+_FK_VIOLATION = "23503"
+
+
+def _sqlstate(exc: IntegrityError) -> str | None:
+    return getattr(exc.orig, "sqlstate", None)
+
+
+def _commit_level(db: Session) -> None:
+    """唯一約束、外鍵是最後防線：重複 → LEVEL_EXISTS；仍被參照 → LEVEL_IN_USE。"""
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        code = {_UNIQUE_VIOLATION: "LEVEL_EXISTS", _FK_VIOLATION: "LEVEL_IN_USE"}.get(_sqlstate(exc))
+        if code is None:
+            raise
+        raise AppError(code) from None
+
+
+def _lock_level(db: Session, level_id: int) -> Level:
+    """鎖住分級這一列（FOR UPDATE）。別的交易要新增參照這個分級的使用者或邀約單時，
+    外鍵檢查需要這一列的 KEY SHARE 鎖，會等到這裡提交，所以判斷完到提交之間不會多出新的參照。"""
+    level = db.get(Level, level_id, with_for_update=True)
+    if level is None:
+        raise AppError("NOT_FOUND")
+    return level
+
+
+def _level_referenced(db: Session, level_id: int) -> bool:
+    """分級是否被任何資料參照（使用者的 level_id、邀約單的分級範圍）。
+
+    auth 不呼叫其他模組、也不讀別人的表（docs/01 3.1），所以交給資料庫的外鍵判斷：
+    在 savepoint 裡試刪這個分級，外鍵擋下代表有人參照；不論結果都回滾，不會真的刪掉。
+    呼叫前要先 _lock_level。
+    """
+    savepoint = db.begin_nested()
+    try:
+        db.execute(
+            delete(Level).where(Level.id == level_id),
+            execution_options={"synchronize_session": False},
+        )
+    except IntegrityError as exc:
+        savepoint.rollback()
+        if _sqlstate(exc) == _FK_VIOLATION:
+            return True
+        raise
+    savepoint.rollback()
+    return False
+
+
+def create_level(db: Session, data) -> Level:
+    _ensure_level_unique(db, data.name, data.sort_order)
+    level = Level(name=data.name, description=data.description, sort_order=data.sort_order)
+    db.add(level)
+    _commit_level(db)
+    db.refresh(level)
+    return level
+
+
+def update_level(db: Session, level_id: int, data) -> Level:
+    """只改名稱或說明照常允許；改 sort_order 時，被使用者或邀約單使用中回 LEVEL_IN_USE，
+    因為邀約單的分級範圍和報名檢查都依 sort_order 比對，改了會讓既有資料的意思跟著變。"""
+    level = _lock_level(db, level_id)
+    _ensure_level_unique(db, data.name, data.sort_order, exclude_id=level_id)
+    if data.sort_order != level.sort_order and _level_referenced(db, level_id):
+        raise AppError("LEVEL_IN_USE")
+    level.name, level.description, level.sort_order = data.name, data.description, data.sort_order
+    _commit_level(db)
+    db.refresh(level)
+    return level
+
+
+def delete_level(db: Session, level_id: int) -> None:
+    """有使用者或邀約單參照時由外鍵擋下，轉成 LEVEL_IN_USE（auth 不讀別人的表）。"""
+    level = _lock_level(db, level_id)
+    db.delete(level)
+    _commit_level(db)
