@@ -213,8 +213,10 @@ const invDetail = (i: MockInvitation): InvitationDetail => {
   const mine = i.participants.find((x) => x.user_id === ME)
   return {
     ...invSummary(i),
+    // 發起人另外看得到 user_id、attend_status、pay_status（docs/04 5.5，供 S-10）
     participants: i.participants.map((x) => ({
       nickname: userById(x.user_id)?.nickname ?? '', level: levelName(userById(x.user_id)?.level_id ?? 0) || null, is_host: x.is_host,
+      ...(mine?.is_host ? { user_id: x.user_id, attend_status: x.attend, pay_status: x.pay_status } : {}),
     })),
     my_status: mine ? (mine.is_host ? 'host' : 'joined') : 'not_joined',
   }
