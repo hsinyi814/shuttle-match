@@ -112,7 +112,8 @@
 | ✅ 已完成 | ~~`feat/frontend-s13-slot-manage`~~（11/22；11/23 已接真後端點過） | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉；用 `GET /venues/{id}/slots?status=all` 列出全部時段 | `docs/venues-slots-status`（docs/04 補 status 參數） |
 | ✅ 已完成 | ~~`feat/frontend-s14-owner-reservations`~~（11/22；11/23 已接真後端點過） | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
 | ✅ 已完成 | ~~`feat/frontend-s14-owner-actions`~~（11/22，併入 `feat/frontend-s14-owner-reservations`） | S-14 期末處理：確認預約者到場或未到（`PATCH /reservations/{id}/attendance`）、更新付款狀態（`PATCH /reservations/{id}/pay-status`） | S-14；UC-08、12 | 未到要先確認再送出（用 `ConfirmButton`）；操作後清單更新；錯誤碼有提示 | 5 |
-| 6 | `feat/frontend-s10-s11` | S-10 出席確認與參加者付款狀態（`PATCH /invitations/{id}/participants/{user_id}/pay-status`）、S-11 信譽紀錄 `GET /me/credit`（期末） | S-10、11；UC-08、09 | 每位參加者都要標記才能送出；重複送出顯示 `ALREADY_CONFIRMED` 的提示 | 成員 4 的 6 |
+| ✅ 已完成 | ~~`feat/frontend-s11-credit`~~（11/23，從 6 拆出，先接 mock） | S-11 信譽紀錄 `GET /me/credit`（期末），S-02 的信譽分數旁加「查看紀錄」入口 | S-11；UC-09 | 顯示目前分數與扣分紀錄；低於 60 分有提示 | 無（先接 mock） |
+| ✅ 已完成 | ~~`feat/frontend-s10-s11`~~（11/23，先接 mock） | S-10 出席確認與參加者付款狀態（`PATCH /invitations/{id}/participants/{user_id}/pay-status`）（期末；S-11 已拆到 `feat/frontend-s11-credit`）；S-09 的發起人在鎖定後有「確認出席與付款」入口 | S-10；UC-08 | 每位參加者都要標記才能送出；重複送出顯示 `ALREADY_CONFIRMED` 的提示 | `docs/invitations-participants-host`（參加者的 user_id 等欄位）；接真後端要等成員 4 的 3b、6 |
 | 7 | `feat/frontend-s15-s17-admin` | S-15 到 S-17 管理員三個畫面（期末） | S-15 到 17；UC-14 到 17 | 審核、停權、調整信譽、分級維護 | 成員 4 的 7 |
 | 8 | `feat/test-e2e` | E2E 與前端單元測試（期末） | docs/01 第二章 | 主流程自動化通過 | 前面畫面完成 |
 
@@ -154,8 +155,8 @@
 | ✅ | S-07 發起邀約 | 成員 2 |
 | ✅ | S-08 邀約列表 | 成員 2 |
 | ✅ | S-09 邀約詳情 | 成員 2 |
-| ⬜ | S-10 出席確認（期末） | 成員 2 |
-| ⬜ | S-11 信譽紀錄（期末） | 成員 2 |
+| ✅ | S-10 出席確認（期末，先接 mock） | 成員 2 |
+| ✅ | S-11 信譽紀錄（期末，先接 mock） | 成員 2 |
 | ✅ | S-12 球場與場地管理 | 成員 1 |
 | ✅ | S-13 時段與價格管理 | 成員 2 |
 | ✅ | S-14 球場方預約清單 | 成員 2 |
