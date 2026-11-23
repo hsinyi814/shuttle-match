@@ -291,6 +291,23 @@ def _distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
+def _reservation_summaries(db: Session, reservation_ids: list[int]) -> dict[int, dict]:
+    """逐筆呼叫 reservations.get_reservation_summary（決議 21，不用批次版）。
+
+    回傳 {reservation_id: 預約資訊}；查不到的（NOT_FOUND）不放進結果、不丟錯，其他錯誤照常往外丟。
+    呼叫次數等於候選邀約單數；期末壓測會把 GET /invitations 納入，超過 500 ms 再改批次版。
+    """
+    reservations_service = _reservations()
+    infos: dict[int, dict] = {}
+    for rid in reservation_ids:
+        try:
+            infos[rid] = reservations_service.get_reservation_summary(db, rid)
+        except AppError as exc:
+            if exc.code != "NOT_FOUND":
+                raise
+    return infos
+
+
 def _page(items: list, page: int, page_size: int, build) -> dict:
     start = (page - 1) * page_size
     return {
@@ -307,7 +324,8 @@ def list_invitations(
 ) -> dict:
     """預設只回開放中且未過 settle_at 的（決議 2）。
 
-    日期、球場座標都在別的模組，所以先從自己的表取出開放中的單，再批次向 reservations、venues 取資料，
+    日期、球場座標都在別的模組，所以先從自己的表取出開放中的單，再逐筆向 reservations 取預約摘要（決議 21）、
+    一次向 venues 取座標（決議 20），
     在程式裡篩選、排序、分頁。帶 lat、lng 依距離由近到遠；沒帶依開打時間由早到晚。
     """
     if (lat is None) != (lng is None):
@@ -320,7 +338,7 @@ def list_invitations(
 
     stmt = select(Invitation).where(Invitation.status == "open", Invitation.settle_at > now).order_by(Invitation.id)
     candidates = list(db.scalars(stmt))
-    infos = _reservations().get_reservation_summaries(db, [inv.reservation_id for inv in candidates])
+    infos = _reservation_summaries(db, [inv.reservation_id for inv in candidates])
     rows = [(inv, infos[inv.reservation_id]) for inv in candidates if inv.reservation_id in infos]
 
     if date is not None:
@@ -340,7 +358,7 @@ def list_invitations(
         ]
 
     if lat is not None:
-        coords = _venues().get_venue_coords(db, sorted({res["venue"]["id"] for _, res in rows}))
+        coords = _venues().get_venue_locations(db, sorted({res["venue"]["id"] for _, res in rows}))
 
         def distance(item):
             c = coords.get(item[1]["venue"]["id"])
@@ -361,7 +379,7 @@ def my_invitations(db: Session, user: CurrentUser, page: int = 1, page_size: int
         .where(Participation.user_id == user.id)
     )
     mine = list(db.scalars(stmt))
-    infos = _reservations().get_reservation_summaries(db, [inv.reservation_id for inv in mine])
+    infos = _reservation_summaries(db, [inv.reservation_id for inv in mine])
     rows = [(inv, infos[inv.reservation_id]) for inv in mine if inv.reservation_id in infos]
     rows.sort(key=lambda item: (item[1]["slot_start"], item[0].id), reverse=True)
     return _page(rows, page, page_size, lambda item: _summary(db, item[0], item[1]))
