@@ -36,7 +36,7 @@
 
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
-| 1 | `feat/db-migration` | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
+| 🟨 待審 | `feat/db-migration` | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
 | 2 | `feat/venues-search` | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date、status：open 為預設，另有 booked、closed、all；all 只限該球場的球場方）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
 | 3 | `feat/reservations-book` | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
 | 3b | `feat/reservations-list` | `GET /me/reservations`（分頁）、`GET /reservations/{id}` | UC-04、12；docs/04 4.3 | 球友只看得到自己的預約；詳情限預約者或該球場的球場方，否則回 `FORBIDDEN`；回應含 `invitation_id`（沒有則為 null）；S-06 靠這支，期中必做 | 3 |
@@ -126,7 +126,7 @@
 | ✅ | main 分支保護（Rulesets：需 PR、1 人核准、CI 通過；管理者可繞過） | 成員 1 |
 | ✅ | `.github/copilot-instructions.md`（給 Copilot 的規則） | 成員 1 |
 | ✅ | 前端共用元件與 UI 約定（Money、SlotTime、PageTitle、ReservationCard、InvitationCard、ConfirmButton；見 docs/05-ui-guide.md） | 成員 1 |
-| ⬜ | Alembic 第一支 migration、種子資料 | 成員 3 |
+| 🟨 | Alembic 第一支 migration、種子資料（`feat/db-migration` 待審） | 成員 3 |
 | ⬜ | JWT 與密碼雜湊（取代 `deps.py` 的假使用者） | 成員 4 |
 
 ## 後端模組（假資料 → 真邏輯）
