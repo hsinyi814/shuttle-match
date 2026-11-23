@@ -131,6 +131,10 @@
 | CREDIT_TOO_LOW | 信譽分數過低，暫時不能預約或報名 |
 | LEVEL_EXISTS | 分級名稱或排序重複 |
 | LEVEL_IN_USE | 這個分級還有人使用，不能刪除 |
+| COURT_NO_EXISTS | 這個球場已經有相同編號的場地 |
+| COURT_CLOSED | 這個場地已關閉，不能新增或開放時段 |
+| SLOT_EXISTS | 這個場地在這一天、這個開始時間已經有時段了 |
+| HAS_RESERVATION_HISTORY | 這個時段曾有預約紀錄，不能刪除，只能關閉 |
 
 ## 4. 功能矩陣
 
