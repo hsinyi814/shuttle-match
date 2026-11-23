@@ -49,6 +49,18 @@ def get_request_user(db: Session, user_id: int) -> CurrentUser:
     return CurrentUser(id=user.id, nickname=user.nickname, role=user.role)  # type: ignore[arg-type]
 
 
+# ---- 給其他模組呼叫的介面 ------------------------------------------------------
+# hash_password 由上方從 security import，seed 用 auth_service.hash_password 取得（決議 24）。
+
+
+def get_credit_score(db: Session, user_id: int) -> int:
+    """目前信譽分數，給 penalties.ensure_can_book 用（決議 22）。使用者不存在丟 NOT_FOUND。不鎖、不 commit。"""
+    credit = db.scalar(select(User.credit_score).where(User.id == user_id))
+    if credit is None:
+        raise AppError("NOT_FOUND")
+    return credit
+
+
 def _user_out(user: User) -> dict:
     """使用者物件（docs/04 5.1 的註冊回應格式），不含 password_hash。"""
     return {
