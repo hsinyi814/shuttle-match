@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 # 載入全部 model，讓 SQLAlchemy 的 metadata 認得每張表，外鍵（例如 invitations.reservation_id）才能解析。
@@ -7,14 +9,25 @@ import app.venues.models  # noqa: F401
 import app.reservations.models  # noqa: F401
 import app.invitations.models  # noqa: F401
 import app.penalties.models  # noqa: F401
-
+from app import scheduler
 from app.auth.router import router as auth_router
+from app.config import settings
 from app.errors import register_error_handlers
 from app.invitations.router import router as invitations_router
 from app.reservations.router import router as reservations_router
 from app.venues.router import router as venues_router
 
-app = FastAPI(title="羽球零打預約平台 API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # 結算排程（UC-13）；測試用 TestClient(app) 不會觸發 lifespan，所以不會啟動
+    if settings.scheduler_enabled:
+        scheduler.start()
+    yield
+    scheduler.shutdown()
+
+
+app = FastAPI(title="羽球零打預約平台 API", version="0.1.0", lifespan=lifespan)
 register_error_handlers(app)
 
 API_PREFIX = "/api/v1"

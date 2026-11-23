@@ -8,3 +8,4 @@ pydantic-settings==2.7.0
 pytest==8.3.4
 httpx==0.28.1
 tzdata==2024.2  # python:3.12-slim 沒有時區資料，ZoneInfo('Asia/Taipei') 需要它
+apscheduler==3.10.4

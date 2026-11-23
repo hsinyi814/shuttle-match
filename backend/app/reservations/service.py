@@ -38,6 +38,7 @@ def _invitation_id(db: Session, reservation_id: int) -> int | None:
 
 def _cancel_invitation(db: Session, reservation_id: int, now: datetime) -> None:
     from app.invitations import service as invitations_service
+
     # 成員 4 的 invitations 真實作合併前沒有這個函式；那時也還沒有真的邀約單，略過即可
     cancel_for_reservation = getattr(invitations_service, "cancel_for_reservation", None)
     if cancel_for_reservation:
