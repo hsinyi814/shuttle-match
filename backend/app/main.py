@@ -1,5 +1,13 @@
 from fastapi import FastAPI
 
+# 載入全部 model，讓 SQLAlchemy 的 metadata 認得每張表，外鍵（例如 invitations.reservation_id）才能解析。
+# 和 migrations/env.py 的寫法相同；只是登記表，不代表模組之間可以直接讀對方的表。
+import app.auth.models  # noqa: F401
+import app.venues.models  # noqa: F401
+import app.reservations.models  # noqa: F401
+import app.invitations.models  # noqa: F401
+import app.penalties.models  # noqa: F401
+
 from app.auth.router import router as auth_router
 from app.errors import register_error_handlers
 from app.invitations.router import router as invitations_router
