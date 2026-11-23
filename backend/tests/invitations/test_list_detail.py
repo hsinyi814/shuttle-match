@@ -206,7 +206,7 @@ def test_detail_unrated_level_is_null(client, make_invitation, world):
     inv = make_invitation()
     _join(client, inv["id"], 9)
     world.set_user(9, level_id=None)  # 報名後改成未自評（例如管理員重設）
-    parts = client.get(f"{INV}/{inv['id']}", headers=headers()).json()["participants"]
+    parts = client.get(f"{INV}/{inv['id']}", headers=bearer(9)).json()["participants"]
     assert parts[1] == {"nickname": "Bob", "level": None, "is_host": False}
 
 
@@ -348,3 +348,44 @@ def test_list_does_not_swallow_other_errors(client, make_invitation, monkeypatch
 
     monkeypatch.setattr(reservations_service, "get_reservation_summary", broken)
     assert _list(client).json()["code"] == "FORBIDDEN"
+
+
+# ---- 發起人看得到參加者的 user_id、出席與付款狀態（PR #50；docs/04 5.5；S-10） ----
+
+def test_detail_host_sees_user_id_attend_and_pay(client, make_invitation):
+    inv = make_invitation(host_id=7, fee=1200)
+    _join(client, inv["id"], 9)
+    data = client.get(f"{INV}/{inv['id']}", headers=bearer(7)).json()
+    assert data["my_status"] == "host"
+    assert data["participants"] == [
+        {"user_id": 7, "nickname": "Ann", "level": "中階", "is_host": True,
+         "attend_status": "registered", "pay_status": "unpaid"},
+        {"user_id": 9, "nickname": "Bob", "level": "初階", "is_host": False,
+         "attend_status": "registered", "pay_status": "unpaid"},
+    ]
+    # exclude_unset 只影響參加者的三個欄位，摘要裡值是 null 的欄位照樣回傳
+    assert set(data) == SUMMARY_KEYS | {"participants", "my_status"}
+
+
+def test_detail_host_view_reflects_attend_and_pay(client, make_invitation, world):
+    inv = make_invitation(host_id=7)
+    _join(client, inv["id"], 9)
+    world.db.execute(text(
+        "UPDATE participations SET attend_status = 'no_show', pay_status = 'paid' "
+        "WHERE invitation_id = :i AND user_id = 9"), {"i": inv["id"]})
+    world.db.commit()
+    parts = client.get(f"{INV}/{inv['id']}", headers=bearer(7)).json()["participants"]
+    bob = next(p for p in parts if p["user_id"] == 9)
+    assert bob["attend_status"] == "no_show" and bob["pay_status"] == "paid"
+
+
+@pytest.mark.parametrize("viewer", ["joined", "not_joined"])
+def test_detail_non_host_does_not_see_host_fields(client, make_invitation, world, viewer):
+    """NFR-06：只有發起人看得到 user_id、出席與付款狀態。"""
+    inv = make_invitation(host_id=7)
+    _join(client, inv["id"], 9)
+    uid = 9 if viewer == "joined" else world.player("dan", level_id=3)
+    r = client.get(f"{INV}/{inv['id']}", headers=bearer(uid))
+    for p in r.json()["participants"]:
+        assert set(p) == {"nickname", "level", "is_host"}
+    assert '"user_id"' not in r.text and '"attend_status"' not in r.text and '"pay_status"' not in r.text
