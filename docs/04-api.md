@@ -248,7 +248,7 @@ POST /invitations/12/join 不需要 body，回應 200：
 4. 人數已達上限：INVITATION_FULL
 5. 尚未自評分級，或分級的 sort_order 不在接受範圍內：LEVEL_NOT_ALLOWED
 
-DELETE /invitations/12/join 回應 204，可能的錯誤：INVITATION_LOCKED（已鎖定或已過結算時間）、HOST_CANNOT_LEAVE。
+DELETE /invitations/12/join 回應 204，可能的錯誤：INVITATION_LOCKED（已鎖定或已過結算時間）、HOST_CANNOT_LEAVE。沒有報名的人退出也回 204，不做任何事（重複按退出不會出錯）。
 
 ### 5.6 確認出席
 

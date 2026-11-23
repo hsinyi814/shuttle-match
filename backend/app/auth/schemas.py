@@ -1,13 +1,16 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+# 暱稱去掉前後空白後至少 1 字；密碼不去空白
+Nickname = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 
 
 class RegisterIn(BaseModel):
     account: str = Field(min_length=3, max_length=50)
     password: str = Field(min_length=6, max_length=100)
-    nickname: str = Field(min_length=1, max_length=30)
+    nickname: Nickname
     role: Literal["player", "venue_owner"]
     level_id: int | None = None
 
@@ -40,6 +43,8 @@ class LoginOut(BaseModel):
 
 
 class LevelOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str
     description: str | None
@@ -53,7 +58,7 @@ class LevelIn(BaseModel):
 
 
 class MeUpdate(BaseModel):
-    nickname: str | None = Field(default=None, min_length=1, max_length=30)
+    nickname: Nickname | None = None
     level_id: int | None = None
 
 
