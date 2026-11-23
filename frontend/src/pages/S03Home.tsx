@@ -95,7 +95,8 @@ export function S03Home() {
                 <div>{v.address}</div>
                 <Typography.Text type="secondary">
                   {v.distance_km !== undefined && `${v.distance_km} 公里 · `}
-                  {v.min_price !== null && (
+                  {/* 沒有開放時段時是 null；真後端曾經整個欄位不回（undefined），一律不顯示 */}
+                  {typeof v.min_price === 'number' && (
                     <>
                       最低 <Money value={v.min_price} />
                     </>
