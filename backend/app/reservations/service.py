@@ -3,7 +3,6 @@
 """
 from app.deps import CurrentUser
 from app.errors import AppError
-from app.penalties import service as penalties_service
 from app.venues import service as venues_service
 
 
@@ -30,7 +29,6 @@ def get_reservation_summary(reservation_id: int) -> dict:
 
 
 def create(user: CurrentUser, slot_id: int) -> dict:
-    penalties_service.ensure_can_book(user.id)
     slot = venues_service.get_slot(slot_id)  # 假資料：998 → SLOT_NOT_OPEN、999 → SLOT_TAKEN
     return _reservation(18, slot)
 
@@ -49,7 +47,6 @@ def get(user: CurrentUser, reservation_id: int) -> dict:
 def cancel(user: CurrentUser, reservation_id: int) -> dict:
     if reservation_id == 997:
         raise AppError("RESERVATION_HAS_LOCKED_INVITATION")
-    penalties_service.apply_penalty(user.id, "late_cancel", 10, reservation_id=reservation_id)
     return {"id": reservation_id, "status": "cancelled", "late_cancel": True, "penalty_points": 10}
 
 
@@ -64,7 +61,6 @@ def set_pay_status(reservation_id: int, pay_status: str) -> dict:
 
 def confirm_attendance(reservation_id: int, result: str) -> dict:
     if result == "no_show":
-        penalty = penalties_service.apply_penalty(7, "host_no_show", 20, reservation_id=reservation_id)
         return {"id": reservation_id, "status": "no_show",
-                "penalty": {"type": penalty["type"], "points": penalty["points"]}}
+                "penalty": {"type": "host_no_show", "points": 20}}
     return {"id": reservation_id, "status": "completed", "penalty": None}
