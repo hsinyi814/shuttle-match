@@ -46,8 +46,8 @@ def update_me(
 
 
 @router.get("/me/credit", response_model=CreditOut)
-def get_credit(user: CurrentUser = Depends(require_roles("player"))):
-    return service.get_credit(user)
+def get_credit(user: CurrentUser = Depends(require_roles("player")), db: Session = Depends(get_db)):
+    return service.get_credit(db, user)
 
 
 # ---- 管理員：全部只有 admin 能呼叫 ----
