@@ -36,14 +36,14 @@
 
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
-| 🟨 待審 | `feat/db-migration` | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
-| 🟨 待審 | `feat/venues-search` | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date、status：open 為預設，另有 booked、closed、all；all 只限該球場的球場方）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
-| 3 | `feat/reservations-book` | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
-| 3b | `feat/reservations-list` | `GET /me/reservations`（分頁）、`GET /reservations/{id}` | UC-04、12；docs/04 4.3 | 球友只看得到自己的預約；詳情限預約者或該球場的球場方，否則回 `FORBIDDEN`；回應含 `invitation_id`（沒有則為 null）；S-06 靠這支，期中必做 | 3 |
-| 4 | `feat/reservations-cancel` | 取消預約 `DELETE /reservations/{id}`；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
-| 🟨 待審 | `feat/penalties-apply` | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試）；另提供 `list_penalties(user_id)` 給成員 4 的 `GET /me/credit` 呼叫 | 1 |
-| 6 | `feat/reservations-owner` | 球場方預約清單 `GET /venue-owner/reservations`（venue_id、date、status、分頁）、付款狀態 `PATCH /reservations/{id}/pay-status`、確認預約者到場 `PATCH /reservations/{id}/attendance`（未到則扣 host_no_show） | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN`；重複確認不重複扣分 | 3、5 |
-| 7 | `feat/settle-scheduler` | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯 | 成員 4 的結算邏輯 |
+| ✅ 已完成 | ~~`feat/db-migration`~~（#41） | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
+| ✅ 已完成 | ~~`feat/venues-search`~~（#43） | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date、status：open 為預設，另有 booked、closed、all；all 只限該球場的球場方）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
+| ✅ 已完成 | ~~`feat/reservations-book`~~（併入 #44） | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
+| ✅ 已完成 | ~~`feat/reservations-list`~~（併入 #44） | `GET /me/reservations`（分頁）、`GET /reservations/{id}` | UC-04、12；docs/04 4.3 | 球友只看得到自己的預約；詳情限預約者或該球場的球場方，否則回 `FORBIDDEN`；回應含 `invitation_id`（沒有則為 null）；S-06 靠這支，期中必做 | 3 |
+| ✅ 已完成 | ~~`feat/reservations-cancel`~~（併入 #44） | 取消預約 `DELETE /reservations/{id}`；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
+| ✅ 已完成 | ~~`feat/penalties-apply`~~（#42） | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試）；另提供 `list_penalties(user_id)` 給成員 4 的 `GET /me/credit` 呼叫 | 1 |
+| ✅ 已完成 | ~~`feat/reservations-owner`~~（併入 #44） | 球場方預約清單 `GET /venue-owner/reservations`（venue_id、date、status、分頁）、付款狀態 `PATCH /reservations/{id}/pay-status`、確認預約者到場 `PATCH /reservations/{id}/attendance`（未到則扣 host_no_show） | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN`；重複確認不重複扣分 | 3、5 |
+| 🟨 已合併（#45），等成員 4 的結算邏輯 | ~~`feat/settle-scheduler`~~（#45） | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯 | 成員 4 的結算邏輯 |
 | 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用 | 3、成員 4 的報名 |
 
 ### 成員 4（後端）
@@ -51,7 +51,7 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | ✅ 已合併（PR #12） | `docs/resolve-conflicts` | 解決 docs/01～05 與文件 A～D 在 auth、invitations 的 18 項衝突，改 docs/01～04（結算時間判斷、報名檢查順序、扣分存負數、penalties 加 reason、新錯誤碼 LEVEL_EXISTS／LEVEL_IN_USE 等），決議表見 PR 說明 | docs/01～04；BR-04～06、11～14 | 成員 3 與一位前端核准；之後 1、3、4、5、6、7、7b 照新寫法實作 | 無 |
-| 🟨 1 Draft（PR #13） | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核；登入 `POST /auth/login`（pending、suspended 不能登入） | NFR-02；BR-13、14；UC-01 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼（每次請求重讀使用者）；`X-Mock-Role` 移除。docs PR #12 已合併；等成員 3 的 1（migration）合併後轉正式 PR | 成員 3 的 1 |
+| 🟨 1 待審（PR #13） | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核；登入 `POST /auth/login`（pending、suspended 不能登入） | NFR-02；BR-13、14；UC-01 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼（每次請求重讀使用者）；`X-Mock-Role` 移除。docs PR #12 已合併；成員 3 的 migration（PR #41）已合併，已用 migration 建表跑過全部測試，轉正式 PR | 成員 3 的 1（已合併） |
 | 🟨 2 Draft（PR #21） | `feat/auth-register-login` | 註冊、個人資料與分級：`POST /auth/register`、`GET /levels`、`GET·PUT /me`（登入已移到 1） | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試。PR base 是 `feat/auth-jwt`，1 合併後改成 main | 1 |
 | 3 | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
 | 3b | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2 |
@@ -127,19 +127,19 @@
 | ✅ | main 分支保護（Rulesets：需 PR、1 人核准、CI 通過；管理者可繞過） | 成員 1 |
 | ✅ | `.github/copilot-instructions.md`（給 Copilot 的規則） | 成員 1 |
 | ✅ | 前端共用元件與 UI 約定（Money、SlotTime、PageTitle、ReservationCard、InvitationCard、ConfirmButton；見 docs/05-ui-guide.md） | 成員 1 |
-| ✅ | Alembic 第一支 migration、種子資料（PR #41 已合併） | 成員 3 |
-| 🟨 | JWT 與密碼雜湊（取代 `deps.py` 的假使用者；`feat/auth-jwt` Draft PR #13） | 成員 4 |
+| ✅ | Alembic 第一支 migration、種子資料（#41） | 成員 3 |
+| 🟨 | JWT 與密碼雜湊（取代 `deps.py` 的假使用者；`feat/auth-jwt` PR #13 待審） | 成員 4 |
 
 ## 後端模組（假資料 → 真邏輯）
 
 | 狀態 | 模組 | 負責 | 目前 |
 |---|---|---|---|
 | ⬜ | auth：註冊登入、個人資料、分級、管理員端點 | 成員 4 | 假資料 |
-| 🟨 | venues：球場、場地、時段、搜尋與 GPS 排序 | 成員 3 | `feat/venues-search` 待審 |
-| ⬜ | reservations：預約、取消、付款狀態、到場確認 | 成員 3 | 假資料 |
+| ✅ | venues：球場、場地、時段、搜尋與 GPS 排序（#43） | 成員 3 | 真實作 |
+| ✅ | reservations：預約、取消、付款狀態、到場確認（#44） | 成員 3 | 真實作 |
 | ⬜ | invitations：發起、報名、退出、取消、結算、出席確認 | 成員 4 | 假資料（只有每人金額進位公式是真的） |
-| 🟨 | penalties：扣分與信譽門檻 | 成員 3 | `feat/penalties-apply` 待審 |
-| ⬜ | 結算排程（期末） | 成員 3 | 未開始 |
+| ✅ | penalties：扣分與信譽門檻（#42） | 成員 3 | 真實作 |
+| 🟨 | 結算排程（期末） | 成員 3 | 排程已合併（#45），要等成員 4 的 settle_due 合併後才會真的結算 |
 
 ## 前端畫面（docs/02 第 3 章）
 
