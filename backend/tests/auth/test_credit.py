@@ -77,11 +77,8 @@ def test_credit_matches_docs_example(client, db, calls):
     assert calls == [7]  # 用約定的簽名 list_penalties(db, user_id)
 
 
-def test_credit_after_admin_adjust(client, monkeypatch):
+def test_credit_after_admin_adjust(client):
     """和任務 7 串起來：管理員調整後，球友在 /me/credit 看到新分數與 admin_adjust 紀錄。"""
-    from tests.auth.test_admin import _fake_adjust_credit
-
-    monkeypatch.setattr(penalties_service, "adjust_credit", _fake_adjust_credit, raising=False)
     r = client.post(f"{API}/admin/users/7/credit-adjust", json={"delta": -15, "reason": "多次遲到"}, headers=headers("admin"))
     assert r.status_code == 200
     data = client.get(CREDIT, headers=headers()).json()
