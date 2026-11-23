@@ -2,7 +2,7 @@ import { del, get, post, put } from './client'
 import type { Level, LevelInput, Page, Role, User, UserStatus } from './types'
 
 // 管理員（S-15 到 S-17）
-export const listUsers = (params: { role?: Role; status?: UserStatus; q?: string } = {}) =>
+export const listUsers = (params: { role?: Role; status?: UserStatus; q?: string; page?: number } = {}) =>
   get<Page<User>>('/admin/users', params)
 export const setUserStatus = (id: number, status: 'active' | 'suspended') =>
   put<User>(`/admin/users/${id}/status`, { status })
