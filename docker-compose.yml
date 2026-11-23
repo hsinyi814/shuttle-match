@@ -25,6 +25,11 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/srv
+    # 啟動時先建立或更新資料表、寫入種子資料（重複執行會略過），再啟動 API
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m app.seed &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     depends_on:
       postgres:
         condition: service_healthy
