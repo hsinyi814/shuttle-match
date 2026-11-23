@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Depends, Query, Response, status
+from sqlalchemy.orm import Session
 
 from app.auth import service
 from app.auth.schemas import (
     CreditAdjustIn, CreditOut, LevelIn, LevelOut, LoginIn, LoginOut, MeUpdate,
     RegisterIn, UserOut, UserStatusIn,
 )
+from app.database import get_db
 from app.deps import CurrentUser, get_current_user, require_roles
 from app.schemas_common import Page
 
@@ -18,8 +20,8 @@ def register(body: RegisterIn):
 
 
 @router.post("/auth/login", response_model=LoginOut)
-def login(body: LoginIn):
-    return service.login(body)
+def login(body: LoginIn, db: Session = Depends(get_db)):
+    return service.login(db, body)
 
 
 @router.get("/levels", response_model=list[LevelOut])

@@ -1,10 +1,74 @@
-"""帳號服務（假實作）。真實作由成員 4 完成：密碼雜湊、JWT、停權與審核狀態檢查。"""
+"""帳號服務。
+
+已實作：login、get_request_user（feat/auth-jwt）。
+其餘仍是假資料：register、levels、me 屬任務 2；admin 屬任務 7；credit 屬任務 7b。
+"""
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
+from app.auth import security
+from app.auth.security import DUMMY_HASH, create_access_token, verify_password
 from app.deps import CurrentUser
 from app.errors import AppError
+
+def _penalties():
+    """penalties.service。auth 與 penalties 互相呼叫（ADR-08），auth 這邊一律在函式內 import，
+    檔案最上方不 import，不論哪個模組先被載入都不會循環匯入出錯。"""
+    from app.penalties import service as penalties_service
+
+    return penalties_service
+
+
+# 帳號狀態 -> 錯誤碼（docs/04 第 1、2 章；PR #12 決議 #14、#15）
+_BLOCKED_STATUS = {"pending": "ACCOUNT_PENDING", "suspended": "ACCOUNT_SUSPENDED"}
+
+
+def _ensure_not_blocked(user: User) -> None:
+    code = _BLOCKED_STATUS.get(user.status)
+    if code:
+        raise AppError(code)
+
+
+def login(db: Session, data) -> dict:
+    """先驗密碼，密碼正確才檢查帳號狀態，避免密碼錯時透露帳號是否待審或停權。"""
+    user = db.scalar(select(User).where(User.account == data.account))
+    if user is None:
+        verify_password(data.password, DUMMY_HASH)
+        raise AppError("INVALID_CREDENTIALS")
+    if not verify_password(data.password, user.password_hash):
+        raise AppError("INVALID_CREDENTIALS")
+    _ensure_not_blocked(user)
+    return {
+        "access_token": create_access_token(user.id),
+        "token_type": "bearer",
+        "user": {"id": user.id, "nickname": user.nickname, "role": user.role},
+    }
+
+
+def get_request_user(db: Session, user_id: int) -> CurrentUser:
+    """每次請求重讀使用者（決議 #15）：停權、改角色立即生效，不必等 token 過期。"""
+    user = db.get(User, user_id)
+    if user is None:
+        raise AppError("AUTH_REQUIRED")
+    _ensure_not_blocked(user)
+    return CurrentUser(id=user.id, nickname=user.nickname, role=user.role)  # type: ignore[arg-type]
+
+
+# ---- 給其他模組呼叫的介面 ------------------------------------------------------
+
+
+def get_credit_score(db: Session, user_id: int) -> int:
+    """目前信譽分數，給 penalties.ensure_can_book 用（決議 22）。使用者不存在丟 NOT_FOUND。不鎖、不 commit。"""
+    credit = db.scalar(select(User.credit_score).where(User.id == user_id))
+    if credit is None:
+        raise AppError("NOT_FOUND")
+    return credit
+
+
+def hash_password(password: str) -> str:
+    """密碼雜湊，給種子資料（app/seed.py）用（決議 24）；實作在 security。"""
+    return security.hash_password(password)
 
 LEVELS = [
     {"id": 1, "name": "新手", "description": "剛開始接觸羽球", "sort_order": 1},
@@ -35,16 +99,6 @@ def register(data) -> dict:
         7, account=data.account, nickname=data.nickname, role=data.role,
         level_id=data.level_id, status=status,
     )
-
-
-def login(data) -> dict:
-    if data.password == "wrong":
-        raise AppError("INVALID_CREDENTIALS")
-    return {
-        "access_token": "mock-jwt-token",
-        "token_type": "bearer",
-        "user": {"id": 7, "nickname": "Ann", "role": "player"},
-    }
 
 
 def list_levels() -> list[dict]:
@@ -108,16 +162,9 @@ def delete_level(level_id: int) -> None:
 
 
 # ---- 給 penalties 呼叫的信譽介面 --------------------------------------------
-# 成員 3 先放的版本，簽名照成員 4 在 feat/auth-admin 的約定。
-# 成員 4 的 PR 合併時這段有衝突，保留成員 4 的版本即可。
-
-
-def get_credit_score(db: Session, user_id: int) -> int:
-    """目前信譽分數；使用者不存在丟 NOT_FOUND。"""
-    credit = db.scalar(select(User.credit_score).where(User.id == user_id))
-    if credit is None:
-        raise AppError("NOT_FOUND")
-    return credit
+# apply_credit_change 先用成員 3 在 PR #42 暫放的版本（main 上的 penalties 已經會呼叫它）；
+# 成員 4 的版本在 feat/auth-admin（PR #22），合併時以 #22 為準（決議 22）。
+# get_credit_score 在上方「給其他模組呼叫的介面」（決議 22），這裡不重複定義。
 
 
 def apply_credit_change(db: Session, user_id: int, delta: int) -> int:
