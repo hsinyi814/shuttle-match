@@ -1,14 +1,15 @@
 """帳號服務。
 
-已實作：login、get_request_user（feat/auth-jwt）。
-其餘仍是假資料：register、levels、me 屬任務 2；admin 屬任務 7；credit 屬任務 7b。
+已實作：login、get_request_user（feat/auth-jwt）；register、list_levels、get_me、update_me（任務 2）。
+其餘仍是假資料：admin 屬任務 7；credit 屬任務 7b。
 """
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import security
 from app.auth.models import Level, User
-from app.auth.security import DUMMY_HASH, create_access_token, verify_password
+from app.auth.security import DUMMY_HASH, create_access_token, hash_password, verify_password
+from app.config import settings
 from app.deps import CurrentUser
 from app.errors import AppError
 
@@ -55,10 +56,12 @@ def get_request_user(db: Session, user_id: int) -> CurrentUser:
     return CurrentUser(id=user.id, nickname=user.nickname, role=user.role)  # type: ignore[arg-type]
 
 
-# ---- 給其他模組呼叫的介面（不直接讀 users、levels） ----------------------------
+# ---- 給其他模組呼叫的介面 ------------------------------------------------------
+# hash_password 由上方從 security import，seed 用 auth_service.hash_password 取得（決議 24）。
+
 
 def get_level(db: Session, level_id: int) -> dict | None:
-    """分級的 id、名稱與排序；不存在回 None。"""
+    """分級的 id、名稱與排序；不存在回 None。給 invitations 用（不直接讀 levels）。"""
     level = db.get(Level, level_id)
     if level is None:
         return None
@@ -81,18 +84,85 @@ def get_credit_score(db: Session, user_id: int) -> int:
     return credit
 
 
-def hash_password(password: str) -> str:
-    """密碼雜湊，給種子資料（app/seed.py）用（決議 24）；實作在 security。"""
-    return security.hash_password(password)
+def _user_out(user: User) -> dict:
+    """使用者物件（docs/04 5.1 的註冊回應格式），不含 password_hash。"""
+    return {
+        "id": user.id,
+        "account": user.account,
+        "nickname": user.nickname,
+        "role": user.role,
+        "status": user.status,
+        "level_id": user.level_id,
+        "credit_score": user.credit_score,
+    }
 
-LEVELS = [
-    {"id": 1, "name": "新手", "description": "剛開始接觸羽球", "sort_order": 1},
-    {"id": 2, "name": "初階", "description": "能穩定對打", "sort_order": 2},
-    {"id": 3, "name": "中階", "description": "具備基本戰術", "sort_order": 3},
-    {"id": 4, "name": "中高階", "description": "攻守轉換熟練", "sort_order": 4},
-    {"id": 5, "name": "高階", "description": "比賽等級", "sort_order": 5},
-]
 
+def _ensure_level_exists(db: Session, level_id: int | None) -> None:
+    if level_id is not None and db.get(Level, level_id) is None:
+        raise AppError(
+            "VALIDATION_ERROR",
+            details={"fields": [{"field": "level_id", "message": "分級不存在"}]},
+        )
+
+
+def _account_taken(db: Session, account: str) -> bool:
+    return db.scalar(select(User.id).where(User.account == account)) is not None
+
+
+def register(db: Session, data) -> dict:
+    """註冊：球場方為 pending，等管理員審核（BR-13）；球友為 active。"""
+    if _account_taken(db, data.account):
+        raise AppError("ACCOUNT_EXISTS")
+    _ensure_level_exists(db, data.level_id)
+    user = User(
+        account=data.account,
+        password_hash=hash_password(data.password),
+        nickname=data.nickname,
+        role=data.role,
+        level_id=data.level_id,
+        credit_score=settings.credit_initial,
+        status="pending" if data.role == "venue_owner" else "active",
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        # 兩個請求同時註冊同一帳號：先查過也可能都沒查到，由唯一約束擋下後到的
+        db.rollback()
+        raise AppError("ACCOUNT_EXISTS") from None
+    db.refresh(user)
+    return _user_out(user)
+
+
+def list_levels(db: Session) -> list[Level]:
+    return list(db.scalars(select(Level).order_by(Level.sort_order)))
+
+
+def _load_user(db: Session, user_id: int) -> User:
+    user = db.get(User, user_id)
+    if user is None:
+        raise AppError("NOT_FOUND")
+    return user
+
+
+def get_me(db: Session, user: CurrentUser) -> dict:
+    return _user_out(_load_user(db, user.id))
+
+
+def update_me(db: Session, user: CurrentUser, data) -> dict:
+    """只更新有帶值的欄位；帶 null 視為不修改。"""
+    changes = data.model_dump(exclude_none=True)
+    if "level_id" in changes:
+        _ensure_level_exists(db, changes["level_id"])
+    me = _load_user(db, user.id)
+    for field, value in changes.items():
+        setattr(me, field, value)
+    db.commit()
+    db.refresh(me)
+    return _user_out(me)
+
+
+# ---- 以下仍是假資料：admin 屬任務 7（roadmap 9）；credit 屬任務 7b ----
 
 def _user(user_id: int = 7, **over) -> dict:
     base = {
@@ -108,25 +178,13 @@ def _user(user_id: int = 7, **over) -> dict:
     return base
 
 
-def register(data) -> dict:
-    status = "pending" if data.role == "venue_owner" else "active"
-    return _user(
-        7, account=data.account, nickname=data.nickname, role=data.role,
-        level_id=data.level_id, status=status,
-    )
-
-
-def list_levels() -> list[dict]:
-    return LEVELS
-
-
-def get_me(user: CurrentUser) -> dict:
-    return _user(user.id, nickname=user.nickname, role=user.role)
-
-
-def update_me(user: CurrentUser, data) -> dict:
-    changes = data.model_dump(exclude_none=True)
-    return _user(user.id, nickname=user.nickname, role=user.role, **changes)
+_FAKE_LEVELS = [
+    {"id": 1, "name": "新手", "sort_order": 1},
+    {"id": 2, "name": "初階", "sort_order": 2},
+    {"id": 3, "name": "中階", "sort_order": 3},
+    {"id": 4, "name": "中高階", "sort_order": 4},
+    {"id": 5, "name": "高階", "sort_order": 5},
+]
 
 
 def get_credit(user: CurrentUser) -> dict:
@@ -156,7 +214,7 @@ def adjust_credit(user_id: int, delta: int, reason: str) -> dict:
 
 
 def create_level(data) -> dict:
-    if any(l["name"] == data.name or l["sort_order"] == data.sort_order for l in LEVELS):
+    if any(l["name"] == data.name or l["sort_order"] == data.sort_order for l in _FAKE_LEVELS):
         raise AppError("LEVEL_EXISTS")
     return {"id": 6, "name": data.name, "description": data.description, "sort_order": data.sort_order}
 
@@ -164,7 +222,7 @@ def create_level(data) -> dict:
 def update_level(level_id: int, data) -> dict:
     if any(
         l["id"] != level_id and (l["name"] == data.name or l["sort_order"] == data.sort_order)
-        for l in LEVELS
+        for l in _FAKE_LEVELS
     ):
         raise AppError("LEVEL_EXISTS")
     return {"id": level_id, "name": data.name, "description": data.description, "sort_order": data.sort_order}
@@ -172,7 +230,7 @@ def update_level(level_id: int, data) -> dict:
 
 def delete_level(level_id: int) -> None:
     # 假資料：內建的 1 到 5 級視為仍有使用者或邀約單使用
-    if level_id in {l["id"] for l in LEVELS}:
+    if level_id in {l["id"] for l in _FAKE_LEVELS}:
         raise AppError("LEVEL_IN_USE")
 
 
