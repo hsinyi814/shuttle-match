@@ -463,10 +463,10 @@ def confirm_attendance(db: Session, user: CurrentUser, invitation_id: int, data,
     for m in data.marks:
         parts[m.user_id].attend_status = m.result
         if m.result == "no_show":
-            inserted = penalties_service.apply_penalty(
+            penalty = penalties_service.apply_penalty(
                 db, m.user_id, "participant_no_show", settings.penalty_participant, invitation_id=inv.id
             )
-            if inserted:  # 已經扣過的不再列出、不再扣
+            if penalty:  # 回傳 dict 表示這次真的扣了；已經扣過回 None，不再列出（決議 19）
                 applied.append(
                     {"user_id": m.user_id, "type": "participant_no_show", "points": settings.penalty_participant}
                 )

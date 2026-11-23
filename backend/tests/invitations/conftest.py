@@ -6,7 +6,7 @@
 - reservations.lock_active_for_host(db, host_id, reservation_id)
 - reservations.get_reservation_summary(db, reservation_id)
 - venues.get_venue_locations(db, venue_ids)（ADR-09；決議 20）
-- penalties.apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None) -> bool
+- penalties.apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None) -> dict | None（決議 19）
 列表與我的邀約逐筆呼叫 get_reservation_summary，不用批次版（決議 21）。
 """
 import itertools
@@ -81,7 +81,8 @@ def fake_get_venue_locations(db, venue_ids):
 
 
 def fake_apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None):
-    """照 docs/03 與決議 12：points 傳正數，存負數；on conflict do nothing，真的插入才扣分；不 commit。"""
+    """照 docs/03 與決議 12：points 傳正數，存負數；on conflict do nothing，真的插入才扣分；不 commit。
+    回傳照成員 3 PR #42 的寫法（決議 19）：真的扣分回傳 {user_id, type, points}（points 正數），已扣過回傳 None。"""
     new_id = db.scalar(text(
         "INSERT INTO penalties (user_id, type, points, invitation_id, reservation_id) "
         "VALUES (:u, :t, :p, :i, :r) "
@@ -89,10 +90,10 @@ def fake_apply_penalty(db, user_id, type_, points, *, invitation_id=None, reserv
         "WHERE type <> 'admin_adjust' DO NOTHING RETURNING id"),
         {"u": user_id, "t": type_, "p": -points, "i": invitation_id, "r": reservation_id})
     if new_id is None:
-        return False
+        return None
     db.execute(text("UPDATE users SET credit_score = GREATEST(0, credit_score - :p) WHERE id = :u"),
                {"p": points, "u": user_id})
-    return True
+    return {"user_id": user_id, "type": type_, "points": points}
 
 
 def fake_ensure_can_book(db, user_id):
