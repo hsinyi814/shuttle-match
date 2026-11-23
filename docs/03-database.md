@@ -276,11 +276,11 @@ confirm_host_attendance(owner, reservation_id, result):
 
 apply_penalty(user, type, points, ref):              # points 傳正數的扣分值（設定檔的 PENALTY_*）
   insert into penalties(points = -points) on conflict do nothing
-  if inserted: update users set credit_score = GREATEST(0, credit_score - points)   # 單一 UPDATE，不先讀再寫
+  if inserted: auth.apply_credit_change(db, user_id, -points)   # auth 以單一 UPDATE 改分數：GREATEST(0, credit_score + delta)，不先讀再寫（ADR-08）
 
 adjust_credit(user, delta, reason):                  # 管理員調整，不受唯一索引限制
   insert into penalties(type = admin_adjust, points = delta, reason = reason)
-  update users set credit_score = GREATEST(0, credit_score + delta)
+  auth.apply_credit_change(db, user_id, delta)        # 同上，單一 UPDATE，不先讀再寫（ADR-08）
 ```
 
 ## 5. 後端設定
@@ -308,3 +308,5 @@ adjust_credit(user, delta, reason):                  # 管理員調整，不受�
 | ADR-04 | 結算由排程掃描並以交易鎖定 | 簡單，重複執行不出錯 |
 | ADR-05 | JWT 無狀態認證 | 前後端分離，實作簡單 |
 | ADR-06 | 表名用複數，使用者表叫 users | 避開保留字 user |
+| ADR-07 | reservations 與 invitations 互相呼叫（見 docs/01 3.1）：invitations 用 reservations 的 service 取得預約資訊；取消預約時，reservations 在同一交易內呼叫 `invitations.cancel_for_reservation`；預約的回應要帶 invitation_id 時，reservations 呼叫 `invitations.invitation_id_for_reservation` | 邀約單是否已鎖定只有邀約模組能判斷，取消預約和連帶取消邀約單要在同一交易完成。兩邊的 `service.py` 不在檔案最上方互相 import，其中一邊在函式內才 import，避免循環匯入 |
+| ADR-08 | auth 與 penalties 互相呼叫（見 docs/01 3.1）：auth 只在 `POST /admin/users/{id}/credit-adjust` 和 `GET /me/credit` 呼叫 penalties；penalties 改分數時呼叫 `auth.apply_credit_change(db, user_id, delta)` | 這兩支端點依 docs/04 4.1 歸成員 4，決議 18 決定 `/me/credit` 放在 auth 的 router；信譽分數存在 users 表，只能由 auth 修改（單一 UPDATE：`GREATEST(0, credit_score + delta)`）。兩邊的 `service.py` 不在檔案最上方互相 import，其中一邊在函式內才 import，避免循環匯入 |

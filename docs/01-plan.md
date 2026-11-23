@@ -90,13 +90,15 @@ PostgreSQL（9 張資料表，時段唯一約束）
 
 | 模組 | 責任 | 會呼叫 |
 |---|---|---|
-| auth | 註冊登入、JWT、個人資料、分級、管理員端點 | 無 |
+| auth | 註冊登入、JWT、個人資料、分級、管理員端點 | 無（例外：penalties，見下方說明） |
 | penalties | 信譽扣分與紀錄、信譽門檻檢查 | auth |
 | venues | 球場、場地、時段、搜尋與距離排序 | auth |
 | reservations | 預約、取消、付款狀態、預約者到場確認 | venues、penalties、invitations |
 | invitations | 邀約單、報名、退出、結算、出席確認 | reservations、penalties、auth |
 
-reservations 與 invitations 互相呼叫：invitations 取得預約資訊用 reservations 的 service；取消預約時，reservations 在同一交易內呼叫 `invitations.cancel_for_reservation`（見 docs/03 第 4 章），由邀約模組判斷邀約是否已鎖定。兩邊的 `service.py` 不可在檔案最上方互相 `import`（會造成循環匯入），其中一邊要在函式內才 import。
+reservations 與 invitations 互相呼叫：invitations 取得預約資訊用 reservations 的 service；取消預約時，reservations 在同一交易內呼叫 `invitations.cancel_for_reservation`（見 docs/03 第 4 章），由邀約模組判斷邀約是否已鎖定；預約的回應要帶 invitation_id 時，reservations 呼叫 `invitations.invitation_id_for_reservation`。兩邊的 `service.py` 不可在檔案最上方互相 `import`（會造成循環匯入），其中一邊要在函式內才 import。（docs/03 ADR-07）
+
+auth 與 penalties 互相呼叫：auth 只在 `POST /admin/users/{id}/credit-adjust`（呼叫 `penalties.adjust_credit`）和 `GET /me/credit`（呼叫 `penalties.list_penalties`）呼叫 penalties，其他地方不呼叫任何模組；penalties 扣分或調整信譽時，呼叫 `auth.apply_credit_change` 改分數，不直接寫 users 表。互相 import 的規則同上。（docs/03 ADR-08）
 
 ### 3.2 一次零打的流程
 
