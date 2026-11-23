@@ -1,11 +1,12 @@
 """邀約測試共用的資料。
 
-成員 3 的方法都已合併（#42、#44），用真實作跑；member3_calls 只包住真的方法記錄呼叫，
+成員 3 的方法都已合併（#42～#44），用真實作跑；member3_calls 只包住真的方法記錄呼叫，
 確認 invitations 用的是約定的簽名：
 - penalties.ensure_can_book(db, user_id)
 - reservations.lock_active_for_host(db, host_id, reservation_id)
 - reservations.get_reservation_summary(db, reservation_id)
 - venues.get_venue_locations(db, venue_ids)（ADR-09；決議 20）
+- penalties.apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None) -> dict | None（決議 19）
 列表與我的邀約逐筆呼叫 get_reservation_summary，不用批次版（決議 21）。
 """
 import itertools
@@ -42,13 +43,14 @@ def member3_calls(monkeypatch):
     calls = []
 
     def spy(name, fn):
-        def wrapper(*args):
-            calls.append((name, args[1:]))  # 第一個參數是 db
-            return fn(*args)
+        def wrapper(*args, **kwargs):
+            calls.append((name, args[1:] + ((kwargs,) if kwargs else ())))  # 第一個參數是 db
+            return fn(*args, **kwargs)
         return wrapper
 
     for module, name in [
         (penalties_service, "ensure_can_book"),
+        (penalties_service, "apply_penalty"),
         (reservations_service, "lock_active_for_host"),
         (reservations_service, "get_reservation_summary"),
         (venues_service, "get_venue_locations"),

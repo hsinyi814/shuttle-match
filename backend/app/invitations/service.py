@@ -1,8 +1,8 @@
 """零打邀約服務。
 
 已實作：發起 create、報名 join；給 reservations 的 cancel_for_reservation、invitation_id_for_reservation（任務 3）；
-退出 leave、取消 cancel（任務 4）；結算 settle_due、settle（任務 5）；列表、詳情、我的邀約（任務 3b）。
-仍是假資料：出席確認與參加者付款狀態（任務 6）。
+退出 leave、取消 cancel（任務 4）；結算 settle_due、settle（任務 5）；列表、詳情、我的邀約（任務 3b）；
+確認出席與參加者付款狀態（任務 6）。docs/04 4.4 的端點全部是真實作。
 
 模組依賴（docs/01 3.1、docs/03 ADR-07）：
 - reservations 和 invitations 互相呼叫，所以 reservations 一律在函式內 import（見 _reservations()），
@@ -430,6 +430,76 @@ def get_detail(db: Session, user: CurrentUser, invitation_id: int) -> dict:
     return {**_summary(db, inv, res), "participants": participants, "my_status": my_status}
 
 
+# ---- 確認出席與參加者付款狀態（UC-08；docs/03 confirm_attendance；docs/04 5.6；決議 4、12；BR-09） ----
+
+def confirm_attendance(db: Session, user: CurrentUser, invitation_id: int, data, now: datetime) -> dict:
+    """發起人標記發起人以外每位參加者出席或未出席；未出席扣信譽分，邀約單改成 completed，同一交易提交。
+
+    順序：鎖單（不存在 NOT_FOUND）→ 不是發起人 FORBIDDEN → 已完成 ALREADY_CONFIRMED（決議 4）→
+    不是 locked 或還沒開打 ATTENDANCE_NOT_ALLOWED_YET → marks 不剛好涵蓋發起人以外的參加者 VALIDATION_ERROR。
+    重複送出：第二次在鎖單後看到 completed，回 ALREADY_CONFIRMED；扣分另有 penalties 的唯一約束擋（NFR-04）。
+    """
+    inv = _lock(db, invitation_id)
+    res = _reservations().get_reservation_summary(db, inv.reservation_id)
+    host_id = res["user_id"]
+    if host_id != user.id:
+        raise AppError("FORBIDDEN")
+    if inv.status == "completed":
+        raise AppError("ALREADY_CONFIRMED")
+    if inv.status != "locked" or now < res["slot_start"]:
+        raise AppError("ATTENDANCE_NOT_ALLOWED_YET")
+
+    parts = {p.user_id: p for p in db.scalars(select(Participation).where(Participation.invitation_id == inv.id))}
+    others = set(parts) - {host_id}
+    marked = [m.user_id for m in data.marks]
+    if len(marked) != len(set(marked)):
+        raise _validation_error("marks", "同一位參加者重複標記")
+    if set(marked) != others:
+        missing = sorted(others - set(marked))
+        extra = sorted(set(marked) - others)
+        raise AppError(
+            "VALIDATION_ERROR",
+            details={"fields": [{"field": "marks", "message": "必須剛好涵蓋發起人以外的所有參加者"}],
+                     "missing_user_ids": missing, "unexpected_user_ids": extra},
+        )
+
+    applied = []
+    for m in data.marks:
+        parts[m.user_id].attend_status = m.result
+        if m.result == "no_show":
+            penalty = penalties_service.apply_penalty(
+                db, m.user_id, "participant_no_show", settings.penalty_participant, invitation_id=inv.id
+            )
+            if penalty:  # 回傳 dict 表示這次真的扣了；已經扣過回 None，不再列出（決議 19）
+                applied.append(
+                    {"user_id": m.user_id, "type": "participant_no_show", "points": settings.penalty_participant}
+                )
+    inv.status = "completed"
+    db.commit()
+    # 回應的 points 是正數，表示扣了幾分（決議 12）
+    return {"status": "completed", "penalties": applied}
+
+
+def set_participant_pay_status(
+    db: Session, user: CurrentUser, invitation_id: int, user_id: int, pay_status: str
+) -> dict:
+    """發起人更新參加者的付款狀態（含發起人自己）。不存在 NOT_FOUND → 不是發起人 FORBIDDEN → 不是參加者 NOT_FOUND。"""
+    inv = db.get(Invitation, invitation_id)
+    if inv is None:
+        raise AppError("NOT_FOUND")
+    res = _reservations().get_reservation_summary(db, inv.reservation_id)
+    if res["user_id"] != user.id:
+        raise AppError("FORBIDDEN")
+    part = db.scalar(
+        select(Participation).where(Participation.invitation_id == inv.id, Participation.user_id == user_id)
+    )
+    if part is None:
+        raise AppError("NOT_FOUND")
+    part.pay_status = pay_status
+    db.commit()
+    return {"invitation_id": inv.id, "user_id": user_id, "pay_status": pay_status}
+
+
 # ---- 給 reservations 呼叫（docs/03 cancel_reservation、cancel_for_reservation；決議 2、3、7） ----
 
 def cancel_for_reservation(db: Session, reservation_id: int, now: datetime) -> None:
@@ -451,18 +521,3 @@ def cancel_for_reservation(db: Session, reservation_id: int, now: datetime) -> N
 def invitation_id_for_reservation(db: Session, reservation_id: int) -> int | None:
     """這筆預約的邀約單 id（含已取消的，決議 7）；沒有回 None。給預約回應的 invitation_id 用。"""
     return db.scalar(select(Invitation.id).where(Invitation.reservation_id == reservation_id))
-
-
-# ---- 以下仍是假資料 ----
-
-def confirm_attendance(user: CurrentUser, invitation_id: int, data) -> dict:
-    penalties = [
-        {"user_id": m.user_id, "type": "participant_no_show", "points": 10}
-        for m in data.marks
-        if m.result == "no_show"
-    ]
-    return {"status": "completed", "penalties": penalties}
-
-
-def set_participant_pay_status(user: CurrentUser, invitation_id: int, user_id: int, pay_status: str) -> dict:
-    return {"invitation_id": invitation_id, "user_id": user_id, "pay_status": pay_status}
