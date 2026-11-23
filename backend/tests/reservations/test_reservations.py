@@ -9,6 +9,7 @@ import app.invitations.service as invitations_service
 from app.auth.models import User
 from app.deps import CurrentUser
 from app.errors import AppError
+from app.invitations.models import Invitation
 from app.penalties.models import Penalty
 from app.reservations import service
 from app.reservations.models import Reservation
@@ -135,8 +136,16 @@ def test_detail_visible_to_booker_and_venue_owner(api, db, w):
 def test_invitation_id_comes_from_invitations(api, db, w, monkeypatch):
     reservation = make_reservation(db, w.ann, w.slot)
     monkeypatch.setattr(invitations_service, "invitation_id_for_reservation",
-                        lambda db, rid: 12 if rid == reservation.id else None, raising=False)
+                        lambda db, rid: 12 if rid == reservation.id else None)
     assert api.as_user(w.ann).get(f"{API}/reservations/{reservation.id}").json()["invitation_id"] == 12
+
+
+def _open_invitation(db, reservation_id, settle_at):
+    invitation = Invitation(reservation_id=reservation_id, title="週五零打", max_players=4,
+                            min_level_id=1, max_level_id=5, settle_at=settle_at, status="open")
+    db.add(invitation)
+    db.commit()
+    return invitation.id
 
 
 # ---------- 取消（UC-05、BR-12） ----------
@@ -185,17 +194,42 @@ def test_cancel_requires_booker_and_active(api, db, w):
 def test_cancel_calls_invitations_in_same_transaction(db, w, monkeypatch):
     calls = []
     monkeypatch.setattr(invitations_service, "cancel_for_reservation",
-                        lambda db, rid, now: calls.append(rid), raising=False)
+                        lambda db, rid, now: calls.append(rid))
     reservation = make_reservation(db, w.ann, w.slot)
     service.cancel(db, me(w.ann), reservation.id)
     assert calls == [reservation.id]
+
+
+def test_cancel_cancels_real_open_invitation(api, db, w):
+    """接成員 4 的真實作：預約回應帶 invitation_id，取消預約時開放中的邀約單同步取消（決議 7：取消後仍回 id）。"""
+    rid = service.create(db, me(w.ann), w.slot.id)["id"]
+    iid = _open_invitation(db, rid, start_of(w.slot) - timedelta(hours=2))
+    c = api.as_user(w.ann)
+    assert c.get(f"{API}/reservations/{rid}").json()["invitation_id"] == iid
+
+    assert c.delete(f"{API}/reservations/{rid}").json()["status"] == "cancelled"
+    assert reload(db, Invitation, iid).status == "cancelled"
+    assert c.get(f"{API}/reservations/{rid}").json()["invitation_id"] == iid
+
+
+def test_cancel_blocked_by_real_invitation_past_settle_at(db, w):
+    """已過 settle_at、排程還沒跑的 open 邀約單視同鎖定（docs/03 第 3 章），整筆回滾。"""
+    rid = service.create(db, me(w.ann), w.slot.id)["id"]
+    settle_at = start_of(w.slot) - timedelta(hours=2)
+    iid = _open_invitation(db, rid, settle_at)
+    with pytest.raises(AppError) as exc:
+        service.cancel(db, me(w.ann), rid, now=settle_at + timedelta(minutes=1))
+    assert exc.value.code == "RESERVATION_HAS_LOCKED_INVITATION"
+    assert reload(db, Reservation, rid).status == "active"
+    assert reload(db, TimeSlot, w.slot.id).status == "booked"
+    assert reload(db, Invitation, iid).status == "open"
 
 
 def test_locked_invitation_rolls_back_cancel(api, db, w, monkeypatch):
     def locked(db, rid, now):
         raise AppError("RESERVATION_HAS_LOCKED_INVITATION")
 
-    monkeypatch.setattr(invitations_service, "cancel_for_reservation", locked, raising=False)
+    monkeypatch.setattr(invitations_service, "cancel_for_reservation", locked)
     reservation = make_reservation(db, w.ann, w.slot)
     r = api.as_user(w.ann).delete(f"{API}/reservations/{reservation.id}")
     assert r.status_code == 409 and r.json()["code"] == "RESERVATION_HAS_LOCKED_INVITATION"
@@ -255,6 +289,22 @@ def test_host_no_show_deducts_once(db, w):
         service.confirm_attendance(db, owner, rid, "no_show", now=start_of(w.slot) + timedelta(hours=4))
     assert exc.value.code == "ALREADY_CONFIRMED"
     assert reload(db, User, w.ann.id).credit_score == 80
+
+
+def test_concurrent_no_show_deducts_once(db, w, session_factory):
+    """球場方同時送出兩次「未到」：只有一次成功、只扣一次分（NFR-04；PR #44 審核建議）。"""
+    rid = service.create(db, me(w.ann), w.slot.id)["id"]
+    owner, after_start = me(w.owner), start_of(w.slot) + timedelta(hours=3)
+
+    def no_show(session):
+        result = service.confirm_attendance(session, owner, rid, "no_show", now=after_start)
+        return "penalized" if result["penalty"] else "no penalty"
+
+    results = run_together(session_factory, no_show, [() for _ in range(2)])
+    assert sorted(results) == ["ALREADY_CONFIRMED", "penalized"]
+    assert reload(db, User, w.ann.id).credit_score == 80
+    penalties = db.scalar(select(func.count()).select_from(Penalty).where(Penalty.reservation_id == rid))
+    assert penalties == 1
 
 
 def test_attended_completes_without_penalty(db, w):

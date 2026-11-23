@@ -104,7 +104,7 @@
 | S-07 | 發起邀約 | 球友 | 成員 2 | 期中 | 名稱、人數上限、分級範圍、結算時間與預估每人金額 | POST /invitations |
 | S-08 | 邀約列表 | 球友 | 成員 2 | 期中 | 篩選（日期、距離、分級）、邀約卡片（人數 n/上限、每人金額） | GET /invitations |
 | S-09 | 邀約詳情 | 球友 | 成員 2 | 期中 | 球場與時間、參加者暱稱與分級、報名／退出／取消按鈕 | GET /invitations/{id}、POST·DELETE /invitations/{id}/join、POST /invitations/{id}/cancel |
-| S-10 | 出席確認 | 發起人 | 成員 2 | 期末 | 參加者清單、出席與未出席標記、送出 | POST /invitations/{id}/attendance |
+| S-10 | 出席確認 | 發起人 | 成員 2 | 期末 | 參加者清單、出席與未出席標記、送出、參加者付款狀態 | GET /invitations/{id}、POST /invitations/{id}/attendance、PATCH /invitations/{id}/participants/{user_id}/pay-status |
 | S-11 | 信譽紀錄 | 球友 | 成員 2 | 期末 | 目前分數、扣分紀錄 | GET /me/credit |
 | S-12 | 球場與場地管理 | 球場方 | 成員 1 | 期中 | 球場表單、場地清單 | GET /me/venues、POST·PUT /venues、POST·PUT /courts |
 | S-13 | 時段與價格管理 | 球場方 | 成員 2 | 期中 | 月曆、新增與調價、開放與關閉 | GET /venues/{id}/slots?status=all、POST /courts/{id}/slots、PUT·DELETE /slots/{id} |
@@ -131,6 +131,10 @@
 | CREDIT_TOO_LOW | 信譽分數過低，暫時不能預約或報名 |
 | LEVEL_EXISTS | 分級名稱或排序重複 |
 | LEVEL_IN_USE | 這個分級還有人使用，不能刪除 |
+| COURT_NO_EXISTS | 這個球場已經有相同編號的場地 |
+| COURT_CLOSED | 這個場地已關閉，不能新增或開放時段 |
+| SLOT_EXISTS | 這個場地在這一天、這個開始時間已經有時段了 |
+| HAS_RESERVATION_HISTORY | 這個時段曾有預約紀錄，不能刪除，只能關閉 |
 
 ## 4. 功能矩陣
 

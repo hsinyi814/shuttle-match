@@ -118,10 +118,16 @@ export interface InvitationSummary {
   host: { nickname: string }
 }
 
+export type AttendStatus = 'registered' | 'attended' | 'no_show'
+
 export interface Participant {
   nickname: string
   level: string | null
   is_host: boolean
+  // 只有查看者是發起人（my_status 為 host）時才有，供 S-10 使用（docs/04 5.5）
+  user_id?: number
+  attend_status?: AttendStatus
+  pay_status?: PayStatus
 }
 
 export interface InvitationDetail extends InvitationSummary {

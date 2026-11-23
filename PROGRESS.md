@@ -41,10 +41,10 @@
 | ✅ 已完成 | ~~`feat/reservations-book`~~（併入 #44） | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
 | ✅ 已完成 | ~~`feat/reservations-list`~~（併入 #44） | `GET /me/reservations`（分頁）、`GET /reservations/{id}` | UC-04、12；docs/04 4.3 | 球友只看得到自己的預約；詳情限預約者或該球場的球場方，否則回 `FORBIDDEN`；回應含 `invitation_id`（沒有則為 null）；S-06 靠這支，期中必做 | 3 |
 | ✅ 已完成 | ~~`feat/reservations-cancel`~~（併入 #44） | 取消預約 `DELETE /reservations/{id}`；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
-| ✅ 已完成 | ~~`feat/penalties-apply`~~（#42） | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試）；另提供 `list_penalties(user_id)` 給成員 4 的 `GET /me/credit` 呼叫 | 1 |
+| ✅ 已完成 | ~~`feat/penalties-apply`~~（#42） | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試）；另提供 `list_penalties(db, user_id)`（由舊到新，決議 23，`feat/penalties-list-order`）給成員 4 的 `GET /me/credit` 呼叫 | 1 |
 | ✅ 已完成 | ~~`feat/reservations-owner`~~（併入 #44） | 球場方預約清單 `GET /venue-owner/reservations`（venue_id、date、status、分頁）、付款狀態 `PATCH /reservations/{id}/pay-status`、確認預約者到場 `PATCH /reservations/{id}/attendance`（未到則扣 host_no_show） | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN`；重複確認不重複扣分 | 3、5 |
-| 🟨 已合併（#45），等成員 4 的結算邏輯 | ~~`feat/settle-scheduler`~~（#45） | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯 | 成員 4 的結算邏輯 |
-| 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用 | 3、成員 4 的報名 |
+| ✅ 已完成 | ~~`feat/settle-scheduler`~~（#45；`feat/reservations-direct-invitations` 拿掉 getattr 退路） | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯（接成員 4 #31 的 settle_due 測過） | 成員 4 的結算邏輯（#31 已合併） |
+| 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用；壓力測試納入邀約列表 `GET /invitations`（決議 21 改成逐筆呼叫 `get_reservation_summary`，超過 500 ms 再做批次版） | 3、成員 4 的報名 |
 
 ### 成員 4（後端）
 
@@ -53,13 +53,13 @@
 | ✅ 已合併（PR #12） | `docs/resolve-conflicts` | 解決 docs/01～05 與文件 A～D 在 auth、invitations 的 18 項衝突，改 docs/01～04（結算時間判斷、報名檢查順序、扣分存負數、penalties 加 reason、新錯誤碼 LEVEL_EXISTS／LEVEL_IN_USE 等），決議表見 PR 說明 | docs/01～04；BR-04～06、11～14 | 成員 3 與一位前端核准；之後 1、3、4、5、6、7、7b 照新寫法實作 | 無 |
 | ✅ 1 已合併（PR #13） | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核；登入 `POST /auth/login`（pending、suspended 不能登入） | NFR-02；BR-13、14；UC-01 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼（每次請求重讀使用者）；`X-Mock-Role` 移除。docs PR #12 已合併；成員 3 的 migration（PR #41）已合併，已用 migration 建表跑過全部測試，轉正式 PR | 成員 3 的 1（已合併） |
 | ✅ 2 已合併（PR #21） | `feat/auth-register-login` | 註冊、個人資料與分級：`POST /auth/register`、`GET /levels`、`GET·PUT /me`（登入已移到 1） | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試。PR base 是 `feat/auth-jwt`，1 合併後改成 main；請依序合併 #13 → #21 → #22 | 1 |
-| 3 | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
-| 3b | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2 |
-| 4 | `feat/invitations-leave-cancel` | 退出 `DELETE /invitations/{id}/join`、取消邀約單 `POST /invitations/{id}/cancel` | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3 |
-| 5 | `feat/invitations-settle` | 結算邏輯與管理員手動觸發 `POST /admin/invitations/{id}/settle` | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3 |
-| 6 | `feat/invitations-attendance` | 發起人確認出席 `POST /invitations/{id}/attendance`、未到者扣分；更新參加者付款狀態 `PATCH /invitations/{id}/participants/{user_id}/pay-status`（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5 |
+| ✅ 3 已合併（PR #29） | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3（都已合併）。PR base 改成 main；請依序合併 #29 → #30 → #31 → #39 → #40 |
+| ✅ 3b 已合併（PR #39） | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06），查看者是發起人時另外附 `user_id`、`attend_status`、`pay_status`（PR #50，S-10 用）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2。PR base 是 `feat/invitations-settle`；座標依 ADR-09（docs PR #37）呼叫 `venues.get_venue_locations`（決議 20）；預約摘要逐筆呼叫 `get_reservation_summary`（決議 21） |
+| ✅ 4 已合併（PR #30） | `feat/invitations-leave-cancel` | 退出 `DELETE /invitations/{id}/join`、取消邀約單 `POST /invitations/{id}/cancel` | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3。PR base 是 `feat/invitations-create-join`；請依序合併 #29 → #30 → #31 |
+| ✅ 5 已合併（PR #31） | `feat/invitations-settle` | 結算邏輯與管理員手動觸發 `POST /admin/invitations/{id}/settle` | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3、4。PR base 是 `feat/invitations-leave-cancel`；成員 3 的 7（排程，已合併）呼叫 `settle_due(db, now)`；請依序合併 #29 → #30 → #31 |
+| ✅ 6 已合併（PR #40） | `feat/invitations-attendance` | 發起人確認出席 `POST /invitations/{id}/attendance`、未到者扣分；更新參加者付款狀態 `PATCH /invitations/{id}/participants/{user_id}/pay-status`（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5。PR base 是 `feat/invitations-list-detail`；成員 3 的 `apply_penalty` 合併後轉正式 PR |
 | ✅ 7 已合併（PR #22） | `feat/auth-admin` | 管理員（期末）：`GET /admin/users`（role、status、q）、`PUT /admin/users/{id}/status`（審核、停權）、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | UC-14 到 17 | 刪除使用中的分級回 409；所有端點只有 admin 能呼叫。PR base 是 `feat/auth-register-login`；credit-adjust 已改用成員 3 的 `penalties.adjust_credit`（#42 已合併）；請依序合併 #13 → #21 → #22 | 2、成員 3 的 5（已合併） |
-| 🟨 7b Draft（PR #38） | `feat/auth-credit` | `GET /me/credit`：目前分數與扣分紀錄（期末） | UC-09；docs/04 4.1 | 只回自己的紀錄；透過 `penalties.service.list_penalties` 取得，不直接查 penalties 資料表 | 2、成員 3 的 5。PR base 是 `feat/auth-admin`；成員 3 的 `list_penalties(db, user_id)` 合併後轉正式 PR |
+| 7b | `feat/auth-credit` | `GET /me/credit`：目前分數與扣分紀錄（期末） | UC-09；docs/04 4.1 | 只回自己的紀錄；透過 `penalties.service.list_penalties` 取得，不直接查 penalties 資料表 | 2、成員 3 的 5 |
 | 8 | `feat/docs-test-plan` | 測試計畫（期末，不可砍） | 文件 E | — | 無 |
 
 ### 後端端點對照（docs/04 第 4 章，共 35 列）
@@ -93,27 +93,28 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | ✅ 已完成 | ~~`feat/docs-copilot-instructions`~~（PR #4） | 建立 `.github/copilot-instructions.md`，寫明費用公式、人數含發起人、模組邊界、欄位 snake_case | docs/01 第七章 | 組員用 Copilot 產生的程式碼會遵守這些規則 | 無 |
-| ✅ 已完成 | ~~`feat/frontend-s04-venue-detail`~~ | S-04 球場詳情與時段選擇 | S-04 | 日期選擇、場地與時段格、價格；載入中、空清單、錯誤碼；360 px 不跑版 | 無（先接 mock） |
-| ✅ 已完成 | ~~`feat/frontend-s05-reserve`~~ | S-05 預約確認 | S-05；UC-04 | `SLOT_TAKEN` 顯示「這個時段剛被預約了，請重新選擇」並可返回重選 | 2 |
-| ✅ 已完成 | ~~`feat/frontend-s06-my-reservations`~~ | S-06 我的預約：取消、發起邀約入口，並顯示我發起與我參加的邀約（`GET /me/invitations`） | S-06；UC-05；docs/04 4.4 | 取消後清單更新；已發起邀約的預約不再顯示發起入口；我的邀約可點進 S-09；錯誤碼有提示 | 3 |
-| ✅ 已完成 | ~~`feat/frontend-s02-profile`~~ | S-02 個人資料與分級自評（附各級說明） | S-02；UC-02 | 顯示分級說明；儲存後有提示 | 無 |
-| ✅ 已完成 | ~~`feat/frontend-s12-venue-manage`~~ | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
-| ✅ 已完成 | ~~`feat/frontend-s01-register`~~ | S-01 補註冊與角色選擇 | S-01；UC-01 | 球場方註冊後提示「待審核」 | 無 |
-| ✅ 已完成 | ~~`feat/frontend-s03-gps`~~ | S-03 補 GPS 距離排序 | S-03；UC-03 | 不授權定位時退回關鍵字搜尋 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s04-venue-detail`~~（11/23 已用真後端驗證 API 通過；畫面視覺待確認） | S-04 球場詳情與時段選擇 | S-04 | 日期選擇、場地與時段格、價格；載入中、空清單、錯誤碼；360 px 不跑版 | 無（先接 mock） |
+| ✅ 已完成 | ~~`feat/frontend-s05-reserve`~~（11/23 已用真後端驗證 API 通過；畫面視覺待確認） | S-05 預約確認 | S-05；UC-04 | `SLOT_TAKEN` 顯示「這個時段剛被預約了，請重新選擇」並可返回重選 | 2 |
+| ✅ 已完成 | ~~`feat/frontend-s06-my-reservations`~~（11/23 已用真後端驗證 API 通過；畫面視覺待確認） | S-06 我的預約：取消、發起邀約入口，並顯示我發起與我參加的邀約（`GET /me/invitations`） | S-06；UC-05；docs/04 4.4 | 取消後清單更新；已發起邀約的預約不再顯示發起入口；我的邀約可點進 S-09；錯誤碼有提示 | 3 |
+| ✅ 已完成 | ~~`feat/frontend-s02-profile`~~（11/23 已用真後端驗證 API 通過；畫面視覺待確認） | S-02 個人資料與分級自評（附各級說明） | S-02；UC-02 | 顯示分級說明；儲存後有提示 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s12-venue-manage`~~（11/23 已用真後端驗證 API 通過；畫面視覺待確認） | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s01-register`~~（11/23 已用真後端驗證 API 通過；畫面視覺待確認） | S-01 補註冊與角色選擇 | S-01；UC-01 | 球場方註冊後提示「待審核」 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s03-gps`~~（11/23 已用真後端驗證 API 與距離排序通過；瀏覽器定位與畫面視覺待確認） | S-03 補 GPS 距離排序 | S-03；UC-03 | 不授權定位時退回關鍵字搜尋 | 無 |
 | 9 | `feat/frontend-openapi-types` | 用後端 OpenAPI 產生型別，取代手寫的 `api/types.ts` | docs/01 第七章 | `npm run typecheck` 通過 | 後端 API 穩定後 |
 
 ### 成員 2（前端）
 
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
-| ✅ 已完成 | ~~`feat/frontend-s08-invitation-list`~~（11/8） | S-08 邀約列表：篩選與邀約卡片（人數 n/上限、每人金額） | S-08；UC-07 | 空清單有畫面；卡片欄位與 docs/04 5.4 一致 | 無（先接 mock） |
-| ✅ 已完成 | ~~`feat/frontend-s09-invitation-detail`~~（11/22） | S-09 邀約詳情與報名、退出、取消 | S-09；UC-07 | 六個錯誤碼都有提示；只顯示暱稱與分級（NFR-06）；報名後人數與每人金額更新 | 1 |
-| ✅ 已完成 | ~~`feat/frontend-s07-invitation-new`~~（11/22） | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間；從 S-06 進來時網址帶 `?reservation_id=<預約 id>`，用它呼叫 `getReservation` 取得時段與費用，缺少時提示並回 S-06 | 無 |
-| ✅ 已完成 | ~~`feat/frontend-s13-slot-manage`~~（11/22） | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉；用 `GET /venues/{id}/slots?status=all` 列出全部時段 | `docs/venues-slots-status`（docs/04 補 status 參數） |
-| ✅ 已完成 | ~~`feat/frontend-s14-owner-reservations`~~（11/22） | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s08-invitation-list`~~（11/8；分頁 11/23 補上；11/23 已接真後端點過） | S-08 邀約列表：篩選與邀約卡片（人數 n/上限、每人金額） | S-08；UC-07 | 空清單有畫面；卡片欄位與 docs/04 5.4 一致 | 無（先接 mock） |
+| ✅ 已完成 | ~~`feat/frontend-s09-invitation-detail`~~（11/22；11/23 已接真後端點過） | S-09 邀約詳情與報名、退出、取消 | S-09；UC-07 | 六個錯誤碼都有提示；只顯示暱稱與分級（NFR-06）；報名後人數與每人金額更新 | 1 |
+| ✅ 已完成 | ~~`feat/frontend-s07-invitation-new`~~（11/22；11/23 已接真後端點過） | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間；從 S-06 進來時網址帶 `?reservation_id=<預約 id>`，用它呼叫 `getReservation` 取得時段與費用，缺少時提示並回 S-06 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s13-slot-manage`~~（11/22；11/23 已接真後端點過，並用真的球場方帳號重測） | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉；用 `GET /venues/{id}/slots?status=all` 列出全部時段 | `docs/venues-slots-status`（docs/04 補 status 參數） |
+| ✅ 已完成 | ~~`feat/frontend-s14-owner-reservations`~~（11/22；11/23 已接真後端點過，並用真的球場方帳號重測） | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
 | ✅ 已完成 | ~~`feat/frontend-s14-owner-actions`~~（11/22，併入 `feat/frontend-s14-owner-reservations`） | S-14 期末處理：確認預約者到場或未到（`PATCH /reservations/{id}/attendance`）、更新付款狀態（`PATCH /reservations/{id}/pay-status`） | S-14；UC-08、12 | 未到要先確認再送出（用 `ConfirmButton`）；操作後清單更新；錯誤碼有提示 | 5 |
-| 6 | `feat/frontend-s10-s11` | S-10 出席確認與參加者付款狀態（`PATCH /invitations/{id}/participants/{user_id}/pay-status`）、S-11 信譽紀錄 `GET /me/credit`（期末） | S-10、11；UC-08、09 | 每位參加者都要標記才能送出；重複送出顯示 `ALREADY_CONFIRMED` 的提示 | 成員 4 的 6 |
-| 7 | `feat/frontend-s15-s17-admin` | S-15 到 S-17 管理員三個畫面（期末） | S-15 到 17；UC-14 到 17 | 審核、停權、調整信譽、分級維護 | 成員 4 的 7 |
+| ✅ 已完成 | ~~`feat/frontend-s11-credit`~~（11/23，從 6 拆出，先接 mock；接真後端要等成員 4 的 7b） | S-11 信譽紀錄 `GET /me/credit`（期末），S-02 的信譽分數旁加「查看紀錄」入口 | S-11；UC-09 | 顯示目前分數與扣分紀錄；低於 60 分有提示 | 無（先接 mock） |
+| ✅ 已完成 | ~~`feat/frontend-s10-s11`~~（11/23，先接 mock；11/23 已接真後端點過） | S-10 出席確認與參加者付款狀態（`PATCH /invitations/{id}/participants/{user_id}/pay-status`）（期末；S-11 已拆到 `feat/frontend-s11-credit`）；S-09 的發起人在鎖定後有「確認出席與付款」入口 | S-10；UC-08 | 每位參加者都要標記才能送出；重複送出顯示 `ALREADY_CONFIRMED` 的提示 | `docs/invitations-participants-host`（參加者的 user_id 等欄位）；接真後端要等成員 4 的 3b、6 |
+| ✅ 已完成 | ~~`feat/frontend-s15-s17-admin`~~（11/23；11/23 已接真後端點過） | S-15 到 S-17 管理員三個畫面（期末） | S-15 到 17；UC-14 到 17 | 審核、停權、調整信譽、分級維護 | 成員 4 的 7 |
 | 8 | `feat/test-e2e` | E2E 與前端單元測試（期末） | docs/01 第二章 | 主流程自動化通過 | 前面畫面完成 |
 
 ## 基礎建設
@@ -139,29 +140,29 @@
 | ✅ | reservations：預約、取消、付款狀態、到場確認（#44） | 成員 3 | 真實作 |
 | ⬜ | invitations：發起、報名、退出、取消、結算、出席確認 | 成員 4 | 假資料（只有每人金額進位公式是真的） |
 | ✅ | penalties：扣分與信譽門檻（#42） | 成員 3 | 真實作 |
-| 🟨 | 結算排程（期末） | 成員 3 | 排程已合併（#45），要等成員 4 的 settle_due 合併後才會真的結算 |
+| ✅ | 結算排程（期末） | 成員 3 | 真實作（#45 排程 + 成員 4 #31 的 settle_due） |
 
 ## 前端畫面（docs/02 第 3 章）
 
 | 狀態 | 畫面 | 負責 |
 |---|---|---|
-| ✅ | S-01 登入（註冊待補） | 成員 1 |
+| ✅ | S-01 登入與註冊 | 成員 1 |
 | ✅ | S-02 個人資料與分級 | 成員 1 |
 | ✅ | S-03 首頁：附近球場（含 GPS 排序） | 成員 1 |
 | ✅ | S-04 球場詳情與時段選擇 | 成員 1 |
 | ✅ | S-05 預約確認 | 成員 1 |
 | ✅ | S-06 我的預約 | 成員 1 |
 | ✅ | S-07 發起邀約 | 成員 2 |
-| ✅ | S-08 邀約列表（分頁待補） | 成員 2 |
+| ✅ | S-08 邀約列表 | 成員 2 |
 | ✅ | S-09 邀約詳情 | 成員 2 |
-| ⬜ | S-10 出席確認（期末） | 成員 2 |
-| ⬜ | S-11 信譽紀錄（期末） | 成員 2 |
+| ✅ | S-10 出席確認（期末） | 成員 2 |
+| ✅ | S-11 信譽紀錄（期末，先接 mock；等 `feat/auth-credit`） | 成員 2 |
 | ✅ | S-12 球場與場地管理 | 成員 1 |
 | ✅ | S-13 時段與價格管理 | 成員 2 |
 | ✅ | S-14 球場方預約清單 | 成員 2 |
-| ⬜ | S-15 球場方審核（期末） | 成員 2 |
-| ⬜ | S-16 使用者與信譽管理（期末） | 成員 2 |
-| ⬜ | S-17 分級定義（期末） | 成員 2 |
+| ✅ | S-15 球場方審核（期末） | 成員 2 |
+| ✅ | S-16 使用者與信譽管理（期末） | 成員 2 |
+| ✅ | S-17 分級定義（期末） | 成員 2 |
 
 ## 文件與測試
 

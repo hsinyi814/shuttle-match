@@ -25,12 +25,9 @@ def tick(session_factory: Callable[[], Session] = SessionLocal) -> int:
     """執行一次結算，回傳鎖定的邀約單數；出錯只記 log，下一分鐘再試。"""
     from app.invitations import service as invitations_service  # 函式內 import，與其他模組一致
 
-    settle_due = getattr(invitations_service, "settle_due", None)
-    if settle_due is None:  # 成員 4 的結算 PR 合併前
-        return 0
     db = session_factory()
     try:
-        locked = settle_due(db, now_taipei())
+        locked = invitations_service.settle_due(db, now_taipei())
         if locked:
             logger.info("結算鎖定 %d 張邀約單", locked)
         return locked

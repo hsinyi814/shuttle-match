@@ -1,10 +1,12 @@
 """第一支 migration：9 張表、約束與索引都建得起來，而且和 models 一致。"""
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from app.database import Base
+from tests.dbtools import alembic_config
 
 TABLES = {
     "levels", "users", "venues", "courts", "time_slots",
@@ -13,6 +15,17 @@ TABLES = {
 
 
 def test_all_tables_exist(test_engine):
+    assert TABLES <= set(inspect(test_engine).get_table_names())
+
+
+def test_downgrade_to_base_and_upgrade_again(test_engine):
+    """downgrade 要能把全部資料表拿掉，之後再 upgrade 回來（PR #41 審核建議）。"""
+    config = alembic_config(test_engine.url)
+    try:
+        command.downgrade(config, "base")
+        assert TABLES.isdisjoint(inspect(test_engine).get_table_names())
+    finally:
+        command.upgrade(config, "head")  # 不論成功與否都恢復，後面的測試才有資料表
     assert TABLES <= set(inspect(test_engine).get_table_names())
 
 

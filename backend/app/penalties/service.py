@@ -6,7 +6,7 @@
   points 傳「正數的扣分值」（設定檔的 PENALTY_*），寫入時存成負數；
   INSERT ... ON CONFLICT DO NOTHING，只有真的插入才扣分，同一事件只扣一次
 - adjust_credit(db, user_id, delta, reason)：管理員調整，不受唯一索引限制
-- list_penalties(db, user_id)：給 GET /me/credit
+- list_penalties(db, user_id)：給 GET /me/credit，由舊到新
 
 分數一律透過 auth.service.apply_credit_change 修改，penalties 不直接寫 users 表。
 auth.service 也 import 這個模組，所以這裡用 `from app.auth import service as auth_service`，
@@ -81,7 +81,7 @@ def apply_penalty(
 
 
 def adjust_credit(db: Session, user_id: int, delta: int, reason: str) -> None:
-    """管理員調整信譽（UC-16）：新增 admin_adjust 紀錄，points 存 delta 原值。不 commit。
+    """管理員調整信譽（UC-15）：新增 admin_adjust 紀錄，points 存 delta 原值。不 commit。
 
     先改分數再寫紀錄：使用者不存在時 apply_credit_change 會丟 NOT_FOUND，
     不會變成外鍵錯誤。delta 與 reason 的格式由 auth 的 schema 檢查。
@@ -92,9 +92,12 @@ def adjust_credit(db: Session, user_id: int, delta: int, reason: str) -> None:
 
 
 def list_penalties(db: Session, user_id: int) -> list[dict]:
-    """該使用者的扣分與調整紀錄，新的在前（docs/04 5.8）。points 是變動值，扣分為負數。"""
+    """該使用者的扣分與調整紀錄，由舊到新（docs/04 5.8 的範例與前端 mock；決議 23）。
+
+    created_at 相同時依 id 排序。points 是變動值，扣分為負數。
+    """
     rows = db.scalars(
-        select(Penalty).where(Penalty.user_id == user_id).order_by(Penalty.created_at.desc(), Penalty.id.desc())
+        select(Penalty).where(Penalty.user_id == user_id).order_by(Penalty.created_at, Penalty.id)
     ).all()
     return [
         {

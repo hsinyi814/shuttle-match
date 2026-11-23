@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 import app.seed as seed_module
 from app.auth.models import Level, User
+from app.auth.security import verify_password
 from app.config import settings
 from app.timeutil import today_taipei
 from app.venues.models import TimeSlot, Venue
@@ -31,16 +32,16 @@ def test_seed_is_idempotent(db, session_factory, monkeypatch):
     assert db.scalar(select(func.count()).select_from(TimeSlot)) == per_run
 
 
-def test_seed_ids_match_mock_login(db, session_factory, monkeypatch):
-    """JWT 合併前假登入用 id 1、2、7；id 7 必須是可預約的球友，低信譽展示帳號另外放。"""
+def test_seed_accounts_can_log_in(db, session_factory, monkeypatch):
+    """種子帳號的密碼用 auth.service.hash_password 雜湊（決議 24），可以用文件上的密碼登入。"""
     _seed_fresh(db, session_factory, monkeypatch)
     seed_module.seed()
 
-    users = {u.id: u for u in db.scalars(select(User))}
-    assert users[1].role == "admin" and users[2].role == "venue_owner"
-    assert users[7].role == "player" and users[7].credit_score >= settings.credit_min_to_book
-    eve = next(u for u in users.values() if u.account == "eve")
-    assert eve.credit_score < settings.credit_min_to_book
+    users = {u.account: u for u in db.scalars(select(User))}
+    for account, password, *_ in seed_module.USERS:
+        assert verify_password(password, users[account].password_hash), account
+    assert users["eve"].credit_score < settings.credit_min_to_book  # 展示 CREDIT_TOO_LOW
+    assert all(u.credit_score >= settings.credit_min_to_book for a, u in users.items() if a != "eve")
 
 
 def test_seed_extends_slots_without_refilling_gaps(db, session_factory, monkeypatch):

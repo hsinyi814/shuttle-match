@@ -30,9 +30,7 @@ LEVELS = [
     ("高階", "比賽等級", 5),
 ]
 
-# (帳號, 密碼, 暱稱, 角色, 分級排序, 信譽, 狀態)
-# 順序決定 id，不要隨意調換：JWT 合併前 app/deps.py 的假登入固定用 id 1（admin）、
-# 2（venue_owner）、7（player），所以 id 7 的 dan 必須是可以預約的一般球友。
+# (帳號, 密碼, 暱稱, 角色, 分級排序, 信譽, 狀態)；密碼只給開發與展示用
 USERS = [
     ("admin", "admin1234", "管理員", "admin", None, 100, "active"),
     ("owner1", "owner1234", "示範球場方", "venue_owner", None, 100, "active"),
@@ -52,12 +50,6 @@ VENUES = [
 
 SLOT_TIMES = [(time(19, 0), time(21, 0)), (time(21, 0), time(22, 0))]
 SLOT_DAYS = 14  # 從明天起上架幾天
-
-
-def _hash_password(password: str) -> str:
-    """用 auth 模組的雜湊函式（成員 4 的 JWT PR 提供）；還沒合併時存一個不能登入的值。"""
-    hash_password = getattr(auth_service, "hash_password", None)
-    return hash_password(password) if hash_password else "!not-a-hash"
 
 
 def seed() -> tuple[bool, int]:
@@ -84,7 +76,7 @@ def _seed_base(db) -> None:
     for account, password, nickname, role, level_order, credit, status in USERS:
         users[account] = User(
             account=account,
-            password_hash=_hash_password(password),
+            password_hash=auth_service.hash_password(password),  # 決議 24
             nickname=nickname,
             role=role,
             level_id=levels[level_order].id if level_order else None,

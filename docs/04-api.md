@@ -113,7 +113,7 @@
 |---|---|---|---|---|
 | POST | /invitations | player | S-07 | 以自己的預約發起邀約單 |
 | GET | /invitations | player | S-08 | 邀約列表：date、level_id、lat、lng、page；預設只回開放報名且未過結算時間的；level_id 依分級的 sort_order 比對接受範圍 |
-| GET | /invitations/{id} | player | S-09 | 邀約詳情與參加者（只顯示暱稱與分級） |
+| GET | /invitations/{id} | player | S-09、S-10 | 邀約詳情與參加者（只顯示暱稱與分級）；查看者是發起人時，參加者另外附 user_id、attend_status、pay_status，供 S-10 確認出席與更新付款 |
 | GET | /me/invitations | player | S-06 | 我發起的與我參加的 |
 | POST | /invitations/{id}/join | player | S-09 | 報名 |
 | DELETE | /invitations/{id}/join | player | S-09 | 退出，只能在開放報名且未過結算時間時 |
@@ -231,6 +231,19 @@ GET /invitations/12 在摘要物件上多了參加者與我的狀態，my_status
     { "nickname": "Bob", "level": "初階", "is_host": false }
   ],
   "my_status": "not_joined"
+}
+```
+
+查看者是該邀約的發起人（my_status 為 host）時，participants 每筆另外附 user_id、attend_status（registered、attended、no_show）與 pay_status，S-10 用 user_id 送出確認出席與更新付款狀態；其他人看到的仍只有暱稱與分級（NFR-06）：
+
+```json
+{
+  "id": 16, "status": "locked", "current_count": 3, "per_person_fee": 400,
+  "participants": [
+    { "user_id": 7, "nickname": "Ann", "level": "中階", "is_host": true, "attend_status": "registered", "pay_status": "unpaid" },
+    { "user_id": 9, "nickname": "Bob", "level": "初階", "is_host": false, "attend_status": "registered", "pay_status": "paid" }
+  ],
+  "my_status": "host"
 }
 ```
 

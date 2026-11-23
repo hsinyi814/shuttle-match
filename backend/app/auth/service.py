@@ -60,6 +60,22 @@ def get_request_user(db: Session, user_id: int) -> CurrentUser:
 # hash_password 由上方從 security import，seed 用 auth_service.hash_password 取得（決議 24）。
 
 
+def get_level(db: Session, level_id: int) -> dict | None:
+    """分級的 id、名稱與排序；不存在回 None。給 invitations 用（不直接讀 levels）。"""
+    level = db.get(Level, level_id)
+    if level is None:
+        return None
+    return {"id": level.id, "name": level.name, "sort_order": level.sort_order}
+
+
+def get_user_brief(db: Session, user_id: int) -> dict | None:
+    """使用者的暱稱與分級（只給其他模組顯示與比對用，不含帳號，NFR-06）；不存在回 None。"""
+    user = db.get(User, user_id)
+    if user is None:
+        return None
+    return {"id": user.id, "nickname": user.nickname, "level_id": user.level_id}
+
+
 def get_credit_score(db: Session, user_id: int) -> int:
     """目前信譽分數，給 penalties.ensure_can_book 用（決議 22）。使用者不存在丟 NOT_FOUND。不鎖、不 commit。"""
     credit = db.scalar(select(User.credit_score).where(User.id == user_id))

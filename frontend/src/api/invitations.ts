@@ -14,7 +14,9 @@ import type {
 export const createInvitation = (body: CreateInvitationBody) =>
   post<InvitationSummary>('/invitations', body)
 
-export const listInvitations = (params: { date?: string; level_id?: number; lat?: number; lng?: number } = {}) =>
+export const listInvitations = (
+  params: { date?: string; level_id?: number; lat?: number; lng?: number; page?: number } = {},
+) =>
   get<Page<InvitationSummary>>('/invitations', params)
 
 export const getMyInvitations = () => get<Page<InvitationSummary>>('/me/invitations')
