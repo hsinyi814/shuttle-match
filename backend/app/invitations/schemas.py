@@ -53,9 +53,13 @@ class InvitationSummary(BaseModel):
 
 
 class Participant(BaseModel):
+    """其他人只看得到暱稱與分級（NFR-06）；查看者是發起人時另外附 user_id、出席與付款狀態（docs/04 5.5，S-10 用）。"""
     nickname: str
     level: str | None
     is_host: bool
+    user_id: int | None = None
+    attend_status: Literal["registered", "attended", "no_show"] | None = None
+    pay_status: Literal["unpaid", "paid"] | None = None
 
 
 class InvitationDetail(InvitationSummary):

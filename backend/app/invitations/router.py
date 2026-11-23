@@ -56,7 +56,8 @@ def my_invitations(
     return service.my_invitations(db, user, page, page_size)
 
 
-@router.get("/invitations/{invitation_id}", response_model=InvitationDetail)
+# exclude_unset：只有發起人的回應會放 user_id、attend_status、pay_status，其他人的回應不出現這三個欄位（NFR-06）
+@router.get("/invitations/{invitation_id}", response_model=InvitationDetail, response_model_exclude_unset=True)
 def get_invitation(invitation_id: int, user: CurrentUser = player, db: Session = Depends(get_db)):
     return service.get_detail(db, user, invitation_id)
 

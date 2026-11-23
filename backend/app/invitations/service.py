@@ -388,7 +388,9 @@ def my_invitations(db: Session, user: CurrentUser, page: int = 1, page_size: int
 def get_detail(db: Session, user: CurrentUser, invitation_id: int) -> dict:
     """摘要物件加上參加者與我的狀態（docs/04 5.5）。
 
-    參加者只回暱稱、分級名稱與是否為發起人，不回帳號或 user_id（NFR-06）。發起人排第一，其餘依報名先後。
+    參加者只回暱稱、分級名稱與是否為發起人，不回帳號或 user_id（NFR-06）。
+    查看者是發起人時，每筆另外附 user_id、attend_status、pay_status，給 S-10 確認出席與更新付款（docs/04 5.5）。
+    發起人排第一，其餘依報名先後。
     """
     inv = db.get(Invitation, invitation_id)
     if inv is None:
@@ -411,13 +413,15 @@ def get_detail(db: Session, user: CurrentUser, invitation_id: int) -> dict:
             level_names[level_id] = level["name"] if level else None
         return level_names[level_id]
 
+    viewer_is_host = user.id == host_id
     participants = []
     for p in parts:
         brief = auth_service.get_user_brief(db, p.user_id) or {"nickname": "", "level_id": None}
-        participants.append(
-            {"nickname": brief["nickname"], "level": level_name(brief["level_id"]), "is_host": p.user_id == host_id}
-        )
-    if user.id == host_id:
+        item = {"nickname": brief["nickname"], "level": level_name(brief["level_id"]), "is_host": p.user_id == host_id}
+        if viewer_is_host:
+            item.update(user_id=p.user_id, attend_status=p.attend_status, pay_status=p.pay_status)
+        participants.append(item)
+    if viewer_is_host:
         my_status = "host"
     elif any(p.user_id == user.id for p in parts):
         my_status = "joined"
