@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     penalty_late_cancel: int = 10
     cancel_deadline_hours: int = 24
     timezone: str = "Asia/Taipei"
+    scheduler_enabled: bool = True  # 每分鐘結算排程；後端只開一個 worker
 
 
 settings = Settings()
