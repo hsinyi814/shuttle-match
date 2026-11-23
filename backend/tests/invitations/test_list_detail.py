@@ -119,7 +119,7 @@ def test_list_sort_by_distance(client, make_invitation, world, member3_calls):
     # 沒帶座標時依開打時間
     assert _ids(_list(client)) == [k["id"], y["id"], t["id"]]
     # 用約定的簽名：一次傳所有球館 id
-    coords_calls = [args for name, args in member3_calls if name == "get_venue_coords"]
+    coords_calls = [args for name, args in member3_calls if name == "get_venue_locations"]
     assert coords_calls and isinstance(coords_calls[0][0], list)
 
 
@@ -300,3 +300,51 @@ def test_my_invitations_empty(client):
 @pytest.mark.parametrize("role", ["venue_owner", "admin"])
 def test_my_invitations_player_only(client, role):
     assert client.get(f"{API}/me/invitations", headers=headers(role)).status_code == 403
+
+
+# ---- 逐筆取預約摘要（決議 21） ----
+
+def _reservation_id(db, inv_id):
+    return db.scalar(text("SELECT reservation_id FROM invitations WHERE id = :id"), {"id": inv_id})
+
+
+def test_list_calls_summary_once_per_candidate(client, make_invitation, member3_calls):
+    invs = [make_invitation(start=_day(2 + i)) for i in range(3)]
+    member3_calls.clear()
+    assert _ids(_list(client)) == [x["id"] for x in invs]
+    summary_calls = [args for name, args in member3_calls if name == "get_reservation_summary"]
+    # 每張候選單取一次摘要（另外 _summary 組回應時不再取），不呼叫批次版
+    assert len(summary_calls) == 3
+    assert all(len(args) == 1 and isinstance(args[0], int) for args in summary_calls)
+
+
+def test_list_and_mine_skip_missing_reservation(client, db, make_invitation, monkeypatch):
+    from app.errors import AppError
+    from app.reservations import service as reservations_service
+
+    keep = make_invitation(start=_day(2))
+    gone = make_invitation(start=_day(3))
+    gone_rid = _reservation_id(db, gone["id"])
+    real = reservations_service.get_reservation_summary
+
+    def summary(db_, rid):
+        if rid == gone_rid:
+            raise AppError("NOT_FOUND")
+        return real(db_, rid)
+
+    monkeypatch.setattr(reservations_service, "get_reservation_summary", summary)
+    assert _ids(_list(client)) == [keep["id"]]
+    assert _ids(client.get(f"{API}/me/invitations", headers=headers())) == [keep["id"]]
+
+
+def test_list_does_not_swallow_other_errors(client, make_invitation, monkeypatch):
+    from app.errors import AppError
+    from app.reservations import service as reservations_service
+
+    make_invitation()
+
+    def broken(db_, rid):
+        raise AppError("FORBIDDEN")
+
+    monkeypatch.setattr(reservations_service, "get_reservation_summary", broken)
+    assert _list(client).json()["code"] == "FORBIDDEN"

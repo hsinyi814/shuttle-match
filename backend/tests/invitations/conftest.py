@@ -5,9 +5,9 @@
 - penalties.ensure_can_book(db, user_id)
 - reservations.lock_active_for_host(db, host_id, reservation_id)
 - reservations.get_reservation_summary(db, reservation_id)
-- reservations.get_reservation_summaries(db, reservation_ids)（批次版）
-- venues.get_venue_coords(db, venue_ids)（ADR-09）
+- venues.get_venue_locations(db, venue_ids)（ADR-09；決議 20）
 - penalties.apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None) -> bool
+列表與我的邀約逐筆呼叫 get_reservation_summary，不用批次版（決議 21）。
 """
 import itertools
 from datetime import datetime, timedelta, timezone
@@ -72,15 +72,7 @@ def fake_get_reservation_summary(db, reservation_id):
     return _res_info(row)
 
 
-def fake_get_reservation_summaries(db, reservation_ids):
-    if not reservation_ids:
-        return {}
-    rows = db.execute(text(_RES_SQL.text.replace("WHERE r.id = :id", "WHERE r.id = ANY(:ids)")),
-                      {"ids": list(reservation_ids)}).all()
-    return {row.id: _res_info(row) for row in rows}
-
-
-def fake_get_venue_coords(db, venue_ids):
+def fake_get_venue_locations(db, venue_ids):
     if not venue_ids:
         return {}
     rows = db.execute(text("SELECT id, latitude, longitude FROM venues WHERE id = ANY(:ids)"),
@@ -131,11 +123,8 @@ def member3_calls(monkeypatch):
         spy("get_reservation_summary", fake_get_reservation_summary),
     )
     monkeypatch.setattr(
-        reservations_service, "get_reservation_summaries",
-        spy("get_reservation_summaries", fake_get_reservation_summaries), raising=False,
-    )
-    monkeypatch.setattr(
-        venues_service, "get_venue_coords", spy("get_venue_coords", fake_get_venue_coords), raising=False,
+        venues_service, "get_venue_locations",
+        spy("get_venue_locations", fake_get_venue_locations), raising=False,
     )
     return calls
 
