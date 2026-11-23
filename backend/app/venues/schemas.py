@@ -45,8 +45,8 @@ class SlotOut(BaseModel):
 
 
 class VenueIn(BaseModel):
-    name: str = Field(max_length=100)
-    address: str = Field(max_length=200)
+    name: str = Field(min_length=1, max_length=100)
+    address: str = Field(min_length=1, max_length=200)
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     open_hours: str | None = Field(default=None, max_length=100)
@@ -54,7 +54,7 @@ class VenueIn(BaseModel):
 
 
 class CourtIn(BaseModel):
-    court_no: str = Field(max_length=20)
+    court_no: str = Field(min_length=1, max_length=20)
     floor_type: str | None = Field(default=None, max_length=30)
     status: Literal["active", "closed"] = "active"
 

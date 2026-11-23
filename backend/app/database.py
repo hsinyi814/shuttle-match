@@ -1,5 +1,8 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 
@@ -18,3 +21,18 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+@contextmanager
+def transaction(db: Session) -> Iterator[None]:
+    """service 的寫入流程用：成功就 commit，任何例外都 rollback 後往外丟。
+
+    給其他模組在交易內呼叫的函式（例如 venues.lock_slot、penalties.apply_penalty）不要用它，
+    由呼叫端決定提交或回滾。
+    """
+    try:
+        yield
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
