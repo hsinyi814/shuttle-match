@@ -6,8 +6,6 @@ import math
 
 from app.deps import CurrentUser
 from app.errors import AppError
-from app.penalties import service as penalties_service
-from app.reservations import service as reservations_service
 
 
 def per_person_fee(total_fee: int, headcount: int) -> int:
@@ -36,8 +34,6 @@ def _summary(invitation_id: int = 12, current_count: int = 1, **over) -> dict:
 
 
 def create(user: CurrentUser, data) -> dict:
-    reservations_service.get_reservation_summary(data.reservation_id)
-    penalties_service.ensure_can_book(user.id)
     if data.min_level_id > data.max_level_id:
         raise AppError("VALIDATION_ERROR", details={"fields": [{"field": "min_level_id", "message": "不可大於 max_level_id"}]})
     if data.reservation_id == 999:
@@ -70,7 +66,6 @@ def get_detail(user: CurrentUser, invitation_id: int) -> dict:
 
 
 def join(user: CurrentUser, invitation_id: int) -> dict:
-    penalties_service.ensure_can_book(user.id)
     # 假資料：999 → 額滿，998 → 已鎖定，997 → 分級不符，996 → 已報名
     fake_errors = {999: "INVITATION_FULL", 998: "INVITATION_CLOSED", 997: "LEVEL_NOT_ALLOWED", 996: "ALREADY_JOINED"}
     if invitation_id in fake_errors:
@@ -93,7 +88,7 @@ def cancel(user: CurrentUser, invitation_id: int) -> dict:
 
 def confirm_attendance(user: CurrentUser, invitation_id: int, data) -> dict:
     penalties = [
-        penalties_service.apply_penalty(m.user_id, "participant_no_show", 10, invitation_id=invitation_id)
+        {"user_id": m.user_id, "type": "participant_no_show", "points": 10}
         for m in data.marks
         if m.result == "no_show"
     ]
