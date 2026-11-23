@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
@@ -48,38 +50,46 @@ def get_credit(user: CurrentUser = Depends(require_roles("player"))):
     return service.get_credit(user)
 
 
+# ---- 管理員：全部只有 admin 能呼叫 ----
+
 @router.get("/admin/users", response_model=Page[UserOut], dependencies=[admin_only])
 def list_users(
-    role: str | None = None,
-    status: str | None = None,
-    q: str | None = None,
+    role: Literal["player", "venue_owner", "admin"] | None = None,
+    status: Literal["active", "pending", "suspended"] | None = None,
+    q: str | None = Query(None, max_length=50),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
 ):
-    return service.list_users(role, status, q)
+    return service.list_users(db, role, status, q, page, page_size)
 
 
-@router.put("/admin/users/{user_id}/status", response_model=UserOut, dependencies=[admin_only])
-def set_user_status(user_id: int, body: UserStatusIn):
-    return service.set_user_status(user_id, body.status)
+@router.put("/admin/users/{user_id}/status", response_model=UserOut)
+def set_user_status(
+    user_id: int,
+    body: UserStatusIn,
+    admin: CurrentUser = admin_only,
+    db: Session = Depends(get_db),
+):
+    return service.set_user_status(db, admin, user_id, body.status)
 
 
 @router.post("/admin/users/{user_id}/credit-adjust", response_model=UserOut, dependencies=[admin_only])
-def adjust_credit(user_id: int, body: CreditAdjustIn):
-    return service.adjust_credit(user_id, body.delta, body.reason)
+def adjust_credit(user_id: int, body: CreditAdjustIn, db: Session = Depends(get_db)):
+    return service.adjust_credit(db, user_id, body.delta, body.reason)
 
 
 @router.post("/admin/levels", response_model=LevelOut, status_code=201, dependencies=[admin_only])
-def create_level(body: LevelIn):
-    return service.create_level(body)
+def create_level(body: LevelIn, db: Session = Depends(get_db)):
+    return service.create_level(db, body)
 
 
 @router.put("/admin/levels/{level_id}", response_model=LevelOut, dependencies=[admin_only])
-def update_level(level_id: int, body: LevelIn):
-    return service.update_level(level_id, body)
+def update_level(level_id: int, body: LevelIn, db: Session = Depends(get_db)):
+    return service.update_level(db, level_id, body)
 
 
 @router.delete("/admin/levels/{level_id}", status_code=204, dependencies=[admin_only])
-def delete_level(level_id: int):
-    service.delete_level(level_id)
+def delete_level(level_id: int, db: Session = Depends(get_db)):
+    service.delete_level(db, level_id)
     return Response(status_code=204)
