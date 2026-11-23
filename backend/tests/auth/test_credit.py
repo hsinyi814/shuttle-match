@@ -1,7 +1,7 @@
 """信譽分數與扣分紀錄 GET /me/credit（任務 7b；UC-09；docs/04 5.8；決議 12、18；ADR-08）。
 
-penalties.list_penalties(db, user_id) 是成員 3 的方法，main 上的假版本參數不同（CLAUDE.local.md 工作流程第 5 條）：
-這裡用 monkeypatch 換成照約定寫的假版本，直接讀測試資料庫；成員 3 的版本合併後拿掉 fake_list_penalties。
+紀錄由成員 3 的 penalties.list_penalties(db, user_id) 提供（#42；排序由舊到新是 #53，決議 23）。
+這裡只用 spy 記下呼叫參數、確認用約定的簽名，資料仍由真實作回傳。
 """
 from datetime import datetime, timedelta, timezone
 
@@ -14,21 +14,14 @@ from tests.conftest import API, bearer, headers
 CREDIT = f"{API}/me/credit"
 
 
-def _fake_list_penalties(db, user_id):
-    """約定的格式：points 帶正負號，依 created_at、id 由舊到新。"""
-    rows = db.execute(text(
-        "SELECT id, type, points, reason, invitation_id, reservation_id, created_at "
-        "FROM penalties WHERE user_id = :u ORDER BY created_at, id"), {"u": user_id}).mappings()
-    return [dict(r) for r in rows]
-
-
 @pytest.fixture(autouse=True)
 def calls(monkeypatch):
     seen = []
+    real = penalties_service.list_penalties
 
     def spy(db, user_id):
         seen.append(user_id)
-        return _fake_list_penalties(db, user_id)
+        return real(db, user_id)
 
     monkeypatch.setattr(penalties_service, "list_penalties", spy)
     return seen
@@ -110,6 +103,14 @@ def test_credit_order_old_to_new(client, db):
     _penalty(db, 7, "admin_adjust", 3, reason="second", at=base + timedelta(days=1))
     _penalty(db, 7, "admin_adjust", 2, reason="first", at=base)
     assert [p["reason"] for p in client.get(CREDIT, headers=headers()).json()["penalties"]] == ["first", "second"]
+
+
+def test_credit_same_time_ordered_by_id(client, db):
+    """created_at 相同時依 id 由小到大（決議 23）。"""
+    at = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    for reason in ("a", "b", "c"):
+        _penalty(db, 7, "admin_adjust", 1, reason=reason, at=at)
+    assert [p["reason"] for p in client.get(CREDIT, headers=headers()).json()["penalties"]] == ["a", "b", "c"]
 
 
 def test_credit_score_from_database(client, db):
