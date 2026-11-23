@@ -51,14 +51,14 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | ✅ 已合併（PR #12） | `docs/resolve-conflicts` | 解決 docs/01～05 與文件 A～D 在 auth、invitations 的 18 項衝突，改 docs/01～04（結算時間判斷、報名檢查順序、扣分存負數、penalties 加 reason、新錯誤碼 LEVEL_EXISTS／LEVEL_IN_USE 等），決議表見 PR 說明 | docs/01～04；BR-04～06、11～14 | 成員 3 與一位前端核准；之後 1、3、4、5、6、7、7b 照新寫法實作 | 無 |
-| 🟨 1 待審（PR #13） | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核；登入 `POST /auth/login`（pending、suspended 不能登入） | NFR-02；BR-13、14；UC-01 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼（每次請求重讀使用者）；`X-Mock-Role` 移除。docs PR #12 已合併；成員 3 的 migration（PR #41）已合併，已用 migration 建表跑過全部測試，轉正式 PR | 成員 3 的 1（已合併） |
-| 🟨 2 待審（PR #21） | `feat/auth-register-login` | 註冊、個人資料與分級：`POST /auth/register`、`GET /levels`、`GET·PUT /me`（登入已移到 1） | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試。PR base 是 `feat/auth-jwt`，1 合併後改成 main；請依序合併 #13 → #21 → #22 | 1 |
+| ✅ 1 已合併（PR #13） | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核；登入 `POST /auth/login`（pending、suspended 不能登入） | NFR-02；BR-13、14；UC-01 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼（每次請求重讀使用者）；`X-Mock-Role` 移除。docs PR #12 已合併；成員 3 的 migration（PR #41）已合併，已用 migration 建表跑過全部測試，轉正式 PR | 成員 3 的 1（已合併） |
+| ✅ 2 已合併（PR #21） | `feat/auth-register-login` | 註冊、個人資料與分級：`POST /auth/register`、`GET /levels`、`GET·PUT /me`（登入已移到 1） | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試。PR base 是 `feat/auth-jwt`，1 合併後改成 main；請依序合併 #13 → #21 → #22 | 1 |
 | 3 | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3 |
 | 3b | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2 |
 | 4 | `feat/invitations-leave-cancel` | 退出 `DELETE /invitations/{id}/join`、取消邀約單 `POST /invitations/{id}/cancel` | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3 |
 | 5 | `feat/invitations-settle` | 結算邏輯與管理員手動觸發 `POST /admin/invitations/{id}/settle` | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3 |
 | 6 | `feat/invitations-attendance` | 發起人確認出席 `POST /invitations/{id}/attendance`、未到者扣分；更新參加者付款狀態 `PATCH /invitations/{id}/participants/{user_id}/pay-status`（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5 |
-| 🟨 7 待審（PR #22） | `feat/auth-admin` | 管理員（期末）：`GET /admin/users`（role、status、q）、`PUT /admin/users/{id}/status`（審核、停權）、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | UC-14 到 17 | 刪除使用中的分級回 409；所有端點只有 admin 能呼叫。PR base 是 `feat/auth-register-login`；credit-adjust 已改用成員 3 的 `penalties.adjust_credit`（#42 已合併）；請依序合併 #13 → #21 → #22 | 2、成員 3 的 5（已合併） |
+| ✅ 7 已合併（PR #22） | `feat/auth-admin` | 管理員（期末）：`GET /admin/users`（role、status、q）、`PUT /admin/users/{id}/status`（審核、停權）、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | UC-14 到 17 | 刪除使用中的分級回 409；所有端點只有 admin 能呼叫。PR base 是 `feat/auth-register-login`；credit-adjust 已改用成員 3 的 `penalties.adjust_credit`（#42 已合併）；請依序合併 #13 → #21 → #22 | 2、成員 3 的 5（已合併） |
 | 🟨 7b Draft（PR #38） | `feat/auth-credit` | `GET /me/credit`：目前分數與扣分紀錄（期末） | UC-09；docs/04 4.1 | 只回自己的紀錄；透過 `penalties.service.list_penalties` 取得，不直接查 penalties 資料表 | 2、成員 3 的 5。PR base 是 `feat/auth-admin`；成員 3 的 `list_penalties(db, user_id)` 合併後轉正式 PR |
 | 8 | `feat/docs-test-plan` | 測試計畫（期末，不可砍） | 文件 E | — | 無 |
 
@@ -128,7 +128,7 @@
 | ✅ | `.github/copilot-instructions.md`（給 Copilot 的規則） | 成員 1 |
 | ✅ | 前端共用元件與 UI 約定（Money、SlotTime、PageTitle、ReservationCard、InvitationCard、ConfirmButton；見 docs/05-ui-guide.md） | 成員 1 |
 | ✅ | Alembic 第一支 migration、種子資料（#41） | 成員 3 |
-| 🟨 | JWT 與密碼雜湊（取代 `deps.py` 的假使用者；`feat/auth-jwt` PR #13 待審） | 成員 4 |
+| ✅ | JWT 與密碼雜湊（取代 `deps.py` 的假使用者；PR #13 已合併） | 成員 4 |
 
 ## 後端模組（假資料 → 真邏輯）
 
