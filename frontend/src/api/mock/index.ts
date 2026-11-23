@@ -118,6 +118,8 @@ const slots: MockSlot[] = [
   { id: 54, court_id: 10, date: dayFromNow(0), start_time: '19:00', end_time: '21:00', price: 1000, status: 'open' },
   { id: 55, court_id: 11, date: dayFromNow(0), start_time: '21:00', end_time: '23:00', price: 800, status: 'open' },
   { id: 56, court_id: 11, date: dayFromNow(1), start_time: '19:00', end_time: '21:00', price: 1100, status: 'open' },
+  // 57：已關閉（S-13 用 status=all 才看得到，可重新開放）
+  { id: 57, court_id: 10, date: dayFromNow(1), start_time: '21:00', end_time: '23:00', price: 900, status: 'closed' },
 ]
 let nextVenue = 5, nextCourt = 13, nextSlot = 60
 
@@ -275,8 +277,12 @@ const routes: Record<string, Handler> = {
   'GET /venues/:id': ({ ids }) => venueDetail(venues.find((v) => v.id === ids[0]) ?? fail('NOT_FOUND')),
   'GET /venues/:id/slots': ({ ids, query }) => {
     const date = str(query.date)
+    const status = str(query.status) ?? 'open'
+    if (!['open', 'booked', 'closed', 'all'].includes(status)) fail('VALIDATION_ERROR')
+    // mock 的球場方擁有全部球場，所以只檢查角色
+    if (status === 'all' && sessionRole() !== 'venue_owner') fail('FORBIDDEN')
     return slots
-      .filter((s) => courtOf(s.court_id).venue_id === ids[0] && s.status === 'open' && (!date || s.date === date))
+      .filter((s) => courtOf(s.court_id).venue_id === ids[0] && (status === 'all' || s.status === status) && (!date || s.date === date))
       .map(slotOut)
   },
 

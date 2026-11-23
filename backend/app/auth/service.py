@@ -6,6 +6,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth import security
 from app.auth.models import Level, User
 from app.auth.security import DUMMY_HASH, create_access_token, verify_password
 from app.deps import CurrentUser
@@ -47,7 +48,7 @@ def get_request_user(db: Session, user_id: int) -> CurrentUser:
     return CurrentUser(id=user.id, nickname=user.nickname, role=user.role)  # type: ignore[arg-type]
 
 
-# ---- 給其他模組呼叫（invitations 用，不直接讀 users、levels） ----
+# ---- 給其他模組呼叫的介面（不直接讀 users、levels） ----------------------------
 
 def get_level(db: Session, level_id: int) -> dict | None:
     """分級的 id、名稱與排序；不存在回 None。"""
@@ -63,6 +64,19 @@ def get_user_brief(db: Session, user_id: int) -> dict | None:
     if user is None:
         return None
     return {"id": user.id, "nickname": user.nickname, "level_id": user.level_id}
+
+
+def get_credit_score(db: Session, user_id: int) -> int:
+    """目前信譽分數，給 penalties.ensure_can_book 用（決議 22）。使用者不存在丟 NOT_FOUND。不鎖、不 commit。"""
+    credit = db.scalar(select(User.credit_score).where(User.id == user_id))
+    if credit is None:
+        raise AppError("NOT_FOUND")
+    return credit
+
+
+def hash_password(password: str) -> str:
+    """密碼雜湊，給種子資料（app/seed.py）用（決議 24）；實作在 security。"""
+    return security.hash_password(password)
 
 LEVELS = [
     {"id": 1, "name": "新手", "description": "剛開始接觸羽球", "sort_order": 1},
