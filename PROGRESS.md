@@ -58,7 +58,7 @@
 | 4 | `feat/invitations-leave-cancel` | 退出 `DELETE /invitations/{id}/join`、取消邀約單 `POST /invitations/{id}/cancel` | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3 |
 | 5 | `feat/invitations-settle` | 結算邏輯與管理員手動觸發 `POST /admin/invitations/{id}/settle` | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3 |
 | 6 | `feat/invitations-attendance` | 發起人確認出席 `POST /invitations/{id}/attendance`、未到者扣分；更新參加者付款狀態 `PATCH /invitations/{id}/participants/{user_id}/pay-status`（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5 |
-| 7 | `feat/auth-admin` | 管理員（期末）：`GET /admin/users`（role、status、q）、`PUT /admin/users/{id}/status`（審核、停權）、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | UC-14 到 17 | 刪除使用中的分級回 409；所有端點只有 admin 能呼叫 | 2 |
+| 🟨 7 待審（PR #22） | `feat/auth-admin` | 管理員（期末）：`GET /admin/users`（role、status、q）、`PUT /admin/users/{id}/status`（審核、停權）、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | UC-14 到 17 | 刪除使用中的分級回 409；所有端點只有 admin 能呼叫。PR base 是 `feat/auth-register-login`；credit-adjust 已改用成員 3 的 `penalties.adjust_credit`（#42 已合併）；請依序合併 #13 → #21 → #22 | 2、成員 3 的 5（已合併） |
 | 7b | `feat/auth-credit` | `GET /me/credit`：目前分數與扣分紀錄（期末） | UC-09；docs/04 4.1 | 只回自己的紀錄；透過 `penalties.service.list_penalties` 取得，不直接查 penalties 資料表 | 2、成員 3 的 5 |
 | 8 | `feat/docs-test-plan` | 測試計畫（期末，不可砍） | 文件 E | — | 無 |
 
