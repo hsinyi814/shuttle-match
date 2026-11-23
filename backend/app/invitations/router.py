@@ -102,5 +102,9 @@ def set_participant_pay_status(
     response_model=SettleOut,
     dependencies=[Depends(require_roles("admin"))],
 )
-def settle_invitation(invitation_id: int):
-    return service.settle(invitation_id)
+def settle_invitation(
+    invitation_id: int,
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+):
+    return service.settle(db, invitation_id, now)

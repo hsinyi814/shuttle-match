@@ -1,7 +1,7 @@
 """零打邀約服務。
 
 已實作：發起 create、報名 join；給 reservations 的 cancel_for_reservation、invitation_id_for_reservation（任務 3）；
-退出 leave、取消 cancel（任務 4）。仍是假資料：列表與詳情（任務 3b）、結算（任務 5）、出席確認（任務 6）。
+退出 leave、取消 cancel（任務 4）；結算 settle_due、settle（任務 5）。仍是假資料：列表與詳情（任務 3b）、出席確認（任務 6）。
 
 模組依賴（docs/01 3.1、docs/03 ADR-07）：
 - reservations 和 invitations 互相呼叫，所以 reservations 一律在函式內 import（見 _reservations()），
@@ -223,6 +223,54 @@ def cancel(db: Session, user: CurrentUser, invitation_id: int, now: datetime) ->
     return _summary(db, inv, res)
 
 
+# ---- 結算（UC-13；docs/03 settle_due；決議 8；ADR-04） ----
+
+def _lock_invitation(db: Session, inv: Invitation, now: datetime) -> None:
+    """把一張 open 的單鎖定：寫入鎖定人數與時間。呼叫前要先鎖住這一列。"""
+    inv.locked_headcount = _count(db, inv.id)
+    inv.locked_at = now
+    inv.status = "locked"
+
+
+def settle_due(db: Session, now: datetime) -> int:
+    """給成員 3 的排程每分鐘呼叫：鎖定所有 status 是 open 且 settle_at <= now 的單，自己 commit，回傳鎖定幾張。
+
+    用 FOR UPDATE SKIP LOCKED：同時有兩個排程在跑，或某張單正有人在報名，被鎖住的列這次跳過、
+    下一輪再處理；已鎖定的單不是 open，不會被再處理一次，所以重複執行不會重複鎖定（NFR-04）。
+    """
+    stmt = (
+        select(Invitation)
+        .where(Invitation.status == "open", Invitation.settle_at <= now)
+        .order_by(Invitation.id)
+        .with_for_update(skip_locked=True)
+    )
+    invitations = list(db.scalars(stmt))
+    for inv in invitations:
+        _lock_invitation(db, inv, now)
+    db.commit()
+    return len(invitations)
+
+
+def settle(db: Session, invitation_id: int, now: datetime) -> dict:
+    """手動結算，供展示與測試（決議 8）：不檢查 settle_at，open 直接鎖定；
+    已 locked 回傳目前狀態（重複呼叫沒有作用）；cancelled 或 completed 回 INVITATION_CLOSED。"""
+    inv = _lock(db, invitation_id)
+    if inv.status in ("cancelled", "completed"):
+        raise AppError("INVITATION_CLOSED")
+    if inv.status == "open":
+        _lock_invitation(db, inv, now)
+    res = _reservations().get_reservation_summary(db, inv.reservation_id)
+    db.commit()
+    db.refresh(inv)
+    return {
+        "id": inv.id,
+        "status": inv.status,
+        "locked_headcount": inv.locked_headcount,
+        "locked_at": _local(inv.locked_at),
+        "per_person_fee": per_person_fee(res["total_fee"], inv.locked_headcount),
+    }
+
+
 # ---- 給 reservations 呼叫（docs/03 cancel_reservation、cancel_for_reservation；決議 2、3、7） ----
 
 def cancel_for_reservation(db: Session, reservation_id: int, now: datetime) -> None:
@@ -304,13 +352,3 @@ def confirm_attendance(user: CurrentUser, invitation_id: int, data) -> dict:
 
 def set_participant_pay_status(user: CurrentUser, invitation_id: int, user_id: int, pay_status: str) -> dict:
     return {"invitation_id": invitation_id, "user_id": user_id, "pay_status": pay_status}
-
-
-def settle(invitation_id: int) -> dict:
-    return {
-        "id": invitation_id,
-        "status": "locked",
-        "locked_headcount": 3,
-        "locked_at": "2026-11-20T17:00:00+08:00",
-        "per_person_fee": per_person_fee(1200, 3),
-    }
