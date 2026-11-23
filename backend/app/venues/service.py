@@ -1,7 +1,7 @@
 """球場、場地、時段與搜尋（UC-03、10、11；docs/04 4.2）。
 
 給其他模組呼叫的函式（都在呼叫端的交易內執行，不 commit）：
-- lock_slot、mark_booked、release_slot、get_slot_infos、owner_slot_ids：給 reservations
+- lock_slot、mark_booked、release_slot、get_slot_infos、owner_slot_ids、ensure_venue_owner：給 reservations
 - get_venue_locations：給 invitations 依距離排序邀約單（模組間不直接查 venues 表）
 
 鎖的順序一律「先場地、再時段」（update_court 關場地時也是先改場地、再鎖它的開放時段），
@@ -392,6 +392,11 @@ def get_slot_infos(db: Session, slot_ids: list[int]) -> dict[int, dict]:
         }
         for slot, court_no, venue_id, venue_name, owner_id in rows
     }
+
+
+def ensure_venue_owner(db: Session, user: CurrentUser, venue_id: int) -> None:
+    """球場不存在丟 NOT_FOUND，不是該球場的球場方丟 FORBIDDEN。"""
+    _owned_venue(db, user, venue_id)
 
 
 def owner_slot_ids(
