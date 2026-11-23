@@ -1,25 +1,26 @@
 """共用測試設定。
 
-get_current_user 每次請求都會讀 users，所以測試需要 PostgreSQL：
-- 測試資料庫用 TEST_DATABASE_URL；沒設定時用 DATABASE_URL 同一台伺服器上的 badminton_test，
-  不存在就建立。不會動到開發用的資料庫。
-- 建表用 tests/sql/schema.sql（docs/03 的 DDL）。成員 3 的 migration 合併後改用 alembic upgrade head。
-- 每個測試前清空所有表並重新放種子資料，測試之間互不影響。
-- headers(role) 回傳種子使用者的真 JWT：player＝7 Ann、venue_owner＝2、admin＝1。
+資料庫與基本 fixture 用成員 3 的 tests/dbtools.py（PR #41）：
+- test_engine：測試資料庫用 alembic upgrade head 建表（migration 一起被測到）
+- db：每個測試前清空所有表，只放五個分級；api：以 api.as_user(user) 指定身分
+
+成員 4 的測試（帳號、邀約）另外需要固定 id 的種子使用者與真的 JWT：
+- seed_users(session)：放入 SEED_USERS 並補上分級說明；已經放過就略過
+- client：TestClient，接測試資料庫，並先放種子使用者
+- tests/auth、tests/invitations 的 conftest 把 db 換成「已放種子使用者」的版本
+- headers(role) 回傳種子使用者的真 JWT：player＝7 Ann、venue_owner＝2、admin＝1
 """
-import os
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import text
 
 from app.auth.security import create_access_token, hash_password
-from app.config import settings
 from app.database import get_db
 from app.main import app
+
+# 接真資料庫的 fixture（db、api 等），見 tests/dbtools.py
+from tests.dbtools import api, db, session_factory, test_engine  # noqa: E402, F401
 
 API = "/api/v1"
 PASSWORD = "secret123"
@@ -43,79 +44,39 @@ SEED_LEVELS = [
     (5, "高階", "比賽等級", 5),
 ]
 
-_TABLES = "penalties, participations, invitations, reservations, time_slots, courts, venues, users, levels"
-_SCHEMA_SQL = Path(__file__).parent / "sql" / "schema.sql"
-
-
-def _test_db_url():
-    raw = os.environ.get("TEST_DATABASE_URL")
-    if raw:
-        return make_url(raw)
-    return make_url(settings.database_url).set(database="badminton_test")
-
-
-def _ensure_database(url) -> None:
-    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
-    try:
-        with admin.connect() as conn:
-            exists = conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": url.database})
-            if not exists:
-                conn.exec_driver_sql(f'CREATE DATABASE "{url.database}"')
-    finally:
-        admin.dispose()
-
-
-@pytest.fixture(scope="session")
-def _engine():
-    url = _test_db_url()
-    _ensure_database(url)
-    engine = create_engine(url)
-    with engine.begin() as conn:
-        conn.exec_driver_sql("DROP SCHEMA public CASCADE")
-        conn.exec_driver_sql("CREATE SCHEMA public")
-        conn.exec_driver_sql(_SCHEMA_SQL.read_text(encoding="utf-8"))
-    yield engine
-    engine.dispose()
-
 
 @pytest.fixture(scope="session")
 def _password_hash() -> str:
     return hash_password(PASSWORD)
 
 
-@pytest.fixture
-def session_factory(_engine, _password_hash):
-    """清空並放入種子資料，回傳 sessionmaker。"""
-    with _engine.begin() as conn:
-        conn.exec_driver_sql(f"TRUNCATE {_TABLES} RESTART IDENTITY CASCADE")
-        conn.execute(
-            text("INSERT INTO levels (id, name, description, sort_order) VALUES (:id, :name, :d, :s)"),
-            [{"id": i, "name": n, "d": d, "s": s} for i, n, d, s in SEED_LEVELS],
+def seed_users(session, password_hash: str) -> None:
+    """放入種子使用者（固定 id）並補上分級說明；已經放過就略過。會 commit。"""
+    if session.scalar(text("SELECT 1 FROM users WHERE id = 1")):
+        return
+    for i, name, desc, order in SEED_LEVELS:
+        session.execute(
+            text("UPDATE levels SET description = :d WHERE id = :id AND name = :n AND sort_order = :s"),
+            {"d": desc, "id": i, "n": name, "s": order},
         )
-        conn.execute(
-            text(
-                "INSERT INTO users (id, account, password_hash, nickname, role, level_id, status) "
-                "VALUES (:id, :account, :ph, :nickname, :role, :level_id, :status)"
-            ),
-            [
-                {"id": i, "account": a, "ph": _password_hash, "nickname": n, "role": r, "level_id": lv, "status": st}
-                for i, a, n, r, lv, st in SEED_USERS
-            ],
-        )
-        conn.exec_driver_sql("SELECT setval('levels_id_seq', (SELECT MAX(id) FROM levels))")
-        conn.exec_driver_sql("SELECT setval('users_id_seq', (SELECT MAX(id) FROM users))")
-    return sessionmaker(bind=_engine, autoflush=False)
+    session.execute(
+        text(
+            "INSERT INTO users (id, account, password_hash, nickname, role, level_id, status) "
+            "VALUES (:id, :account, :ph, :nickname, :role, :level_id, :status)"
+        ),
+        [
+            {"id": i, "account": a, "ph": password_hash, "nickname": n, "role": r, "level_id": lv, "status": st}
+            for i, a, n, r, lv, st in SEED_USERS
+        ],
+    )
+    session.execute(text("SELECT setval('users_id_seq', (SELECT MAX(id) FROM users))"))
+    session.commit()
 
 
 @pytest.fixture
-def db(session_factory):
-    """直接操作測試資料庫（例如把帳號改成停權）。"""
-    with session_factory() as session:
-        yield session
+def client(db, session_factory, _password_hash):
+    seed_users(db, _password_hash)
 
-
-@pytest.fixture
-def client(session_factory):
     def _get_test_db():
         session = session_factory()
         try:

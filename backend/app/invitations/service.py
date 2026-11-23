@@ -343,7 +343,7 @@ def get_detail(user: CurrentUser, invitation_id: int) -> dict:
 
 def confirm_attendance(user: CurrentUser, invitation_id: int, data) -> dict:
     penalties = [
-        penalties_service.apply_penalty(m.user_id, "participant_no_show", 10, invitation_id=invitation_id)
+        {"user_id": m.user_id, "type": "participant_no_show", "points": 10}
         for m in data.marks
         if m.result == "no_show"
     ]
