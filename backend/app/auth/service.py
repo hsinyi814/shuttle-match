@@ -12,7 +12,14 @@ from app.auth.security import DUMMY_HASH, create_access_token, hash_password, ve
 from app.config import settings
 from app.deps import CurrentUser
 from app.errors import AppError
-from app.penalties import service as penalties_service
+
+def _penalties():
+    """penalties.service。auth 與 penalties 互相呼叫（ADR-08），auth 這邊一律在函式內 import，
+    檔案最上方不 import，不論哪個模組先被載入都不會循環匯入出錯。"""
+    from app.penalties import service as penalties_service
+
+    return penalties_service
+
 
 # 帳號狀態 -> 錯誤碼（docs/04 第 1、2 章；PR #12 決議 #14、#15）
 _BLOCKED_STATUS = {"pending": "ACCOUNT_PENDING", "suspended": "ACCOUNT_SUSPENDED"}
@@ -158,7 +165,7 @@ def apply_credit_change(db: Session, user_id: int, delta: int) -> int:
 
 def get_credit(user: CurrentUser) -> dict:
     # 假資料，任務 7b 改成讀 users.credit_score 與 penalties.list_penalties
-    return {"credit_score": 85, "penalties": penalties_service.list_penalties(user.id)}
+    return {"credit_score": 85, "penalties": _penalties().list_penalties(user.id)}
 
 
 # ---- 管理員（UC-14～17；docs/04 4.1、5.7） ----
@@ -202,7 +209,7 @@ def adjust_credit(db: Session, user_id: int, delta: int, reason: str) -> dict:
     """管理員調整信譽：penalties 寫一筆 admin_adjust（points＝delta、存 reason），同一交易改分數（決議 12、13）。"""
     user = _load_user(db, user_id)
     try:
-        penalties_service.adjust_credit(db, user_id, delta, reason)
+        _penalties().adjust_credit(db, user_id, delta, reason)
         db.commit()
     except Exception:
         db.rollback()
