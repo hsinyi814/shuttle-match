@@ -22,7 +22,7 @@ from app.main import app
 from app.penalties import service as penalties_service
 from app.reservations import service as reservations_service
 from app.venues import service as venues_service
-from tests.conftest import API, bearer
+from tests.conftest import API, bearer, seed_users
 
 TPE = ZoneInfo("Asia/Taipei")
 
@@ -83,6 +83,18 @@ def fake_ensure_can_book(db, user_id):
     score = db.scalar(text("SELECT credit_score FROM users WHERE id = :id"), {"id": user_id})
     if score < settings.credit_min_to_book:
         raise AppError("CREDIT_TOO_LOW")
+
+
+@pytest.fixture
+def db(db, _password_hash):
+    """在成員 3 的 db（清空、只有分級）之上放種子使用者（見 tests/conftest.py）。"""
+    seed_users(db, _password_hash)
+    return db
+
+
+@pytest.fixture(autouse=True)
+def _seeded(db):
+    """每個測試都先清空並放種子使用者；有些併發測試只用 session_factory，不直接要 db。"""
 
 
 @pytest.fixture(autouse=True)
