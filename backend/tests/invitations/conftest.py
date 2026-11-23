@@ -1,7 +1,7 @@
-"""邀約測試共用的資料與假方法。
+"""邀約測試共用的資料。
 
-成員 3 的方法還沒合併（CLAUDE.local.md 工作流程第 5 條），這裡用 monkeypatch 換成假的版本，
-照約定的簽名與回傳格式寫，直接讀測試資料庫。成員 3 的版本合併後拿掉 member3_calls，改用真的跑。
+成員 3 的方法都已合併（#42～#44），用真實作跑；member3_calls 只包住真的方法記錄呼叫，
+確認 invitations 用的是約定的簽名：
 - penalties.ensure_can_book(db, user_id)
 - reservations.lock_active_for_host(db, host_id, reservation_id)
 - reservations.get_reservation_summary(db, reservation_id)
@@ -16,8 +16,6 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import text
 
-from app.config import settings
-from app.errors import AppError
 from app.invitations import router as invitations_router
 from app.main import app
 from app.penalties import service as penalties_service
@@ -26,81 +24,6 @@ from app.venues import service as venues_service
 from tests.conftest import API, bearer, seed_users
 
 TPE = ZoneInfo("Asia/Taipei")
-
-_RES_SQL = text(
-    "SELECT r.id, r.user_id, r.status, r.total_fee, s.slot_date, s.start_time, s.end_time, "
-    "c.court_no, v.id AS venue_id, v.name AS venue_name "
-    "FROM reservations r JOIN time_slots s ON s.id = r.slot_id "
-    "JOIN courts c ON c.id = s.court_id JOIN venues v ON v.id = c.venue_id "
-    "WHERE r.id = :id"
-)
-
-
-def _res_info(row) -> dict:
-    """約定的預約資訊格式。"""
-    return {
-        "id": row.id,
-        "user_id": row.user_id,
-        "status": row.status,
-        "total_fee": row.total_fee,
-        "slot_start": datetime.combine(row.slot_date, row.start_time, tzinfo=TPE),
-        "slot": {
-            "date": row.slot_date,
-            "start_time": row.start_time.strftime("%H:%M"),
-            "end_time": row.end_time.strftime("%H:%M"),
-        },
-        "court_no": row.court_no,
-        "venue": {"id": row.venue_id, "name": row.venue_name},
-    }
-
-
-def fake_lock_active_for_host(db, host_id, reservation_id):
-    row = db.execute(text(_RES_SQL.text + " FOR UPDATE OF r"), {"id": reservation_id}).one_or_none()
-    if row is None:
-        raise AppError("NOT_FOUND")
-    if row.user_id != host_id:
-        raise AppError("FORBIDDEN")
-    if row.status != "active":
-        raise AppError("RESERVATION_NOT_ACTIVE")
-    return _res_info(row)
-
-
-def fake_get_reservation_summary(db, reservation_id):
-    row = db.execute(_RES_SQL, {"id": reservation_id}).one_or_none()
-    if row is None:
-        raise AppError("NOT_FOUND")
-    return _res_info(row)
-
-
-def fake_get_venue_locations(db, venue_ids):
-    if not venue_ids:
-        return {}
-    rows = db.execute(text("SELECT id, latitude, longitude FROM venues WHERE id = ANY(:ids)"),
-                      {"ids": list(venue_ids)}).all()
-    return {r.id: {"latitude": float(r.latitude), "longitude": float(r.longitude)} for r in rows}
-
-
-def fake_apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None):
-    """照 docs/03 與決議 12：points 傳正數，存負數；on conflict do nothing，真的插入才扣分；不 commit。
-    回傳照成員 3 PR #42 的寫法（決議 19）：真的扣分回傳 {user_id, type, points}（points 正數），已扣過回傳 None。"""
-    new_id = db.scalar(text(
-        "INSERT INTO penalties (user_id, type, points, invitation_id, reservation_id) "
-        "VALUES (:u, :t, :p, :i, :r) "
-        "ON CONFLICT (user_id, type, COALESCE(invitation_id, 0), COALESCE(reservation_id, 0)) "
-        "WHERE type <> 'admin_adjust' DO NOTHING RETURNING id"),
-        {"u": user_id, "t": type_, "p": -points, "i": invitation_id, "r": reservation_id})
-    if new_id is None:
-        return None
-    db.execute(text("UPDATE users SET credit_score = GREATEST(0, credit_score - :p) WHERE id = :u"),
-               {"p": points, "u": user_id})
-    return {"user_id": user_id, "type": type_, "points": points}
-
-
-def fake_ensure_can_book(db, user_id):
-    score = db.scalar(text("SELECT credit_score FROM users WHERE id = :id"), {"id": user_id})
-    if score < settings.credit_min_to_book:
-        raise AppError("CREDIT_TOO_LOW")
-
 
 @pytest.fixture
 def db(db, _password_hash):
@@ -116,7 +39,7 @@ def _seeded(db):
 
 @pytest.fixture(autouse=True)
 def member3_calls(monkeypatch):
-    """記錄呼叫，確認用的是約定的簽名。"""
+    """包住成員 3 的真實作，記錄呼叫，確認用的是約定的簽名。"""
     calls = []
 
     def spy(name, fn):
@@ -125,20 +48,14 @@ def member3_calls(monkeypatch):
             return fn(*args, **kwargs)
         return wrapper
 
-    monkeypatch.setattr(penalties_service, "ensure_can_book", spy("ensure_can_book", fake_ensure_can_book))
-    monkeypatch.setattr(penalties_service, "apply_penalty", spy("apply_penalty", fake_apply_penalty))
-    monkeypatch.setattr(
-        reservations_service, "lock_active_for_host",
-        spy("lock_active_for_host", fake_lock_active_for_host), raising=False,
-    )
-    monkeypatch.setattr(
-        reservations_service, "get_reservation_summary",
-        spy("get_reservation_summary", fake_get_reservation_summary),
-    )
-    monkeypatch.setattr(
-        venues_service, "get_venue_locations",
-        spy("get_venue_locations", fake_get_venue_locations), raising=False,
-    )
+    for module, name in [
+        (penalties_service, "ensure_can_book"),
+        (penalties_service, "apply_penalty"),
+        (reservations_service, "lock_active_for_host"),
+        (reservations_service, "get_reservation_summary"),
+        (venues_service, "get_venue_locations"),
+    ]:
+        monkeypatch.setattr(module, name, spy(name, getattr(module, name)))
     return calls
 
 
