@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
+from app.auth import security
 from app.auth.security import DUMMY_HASH, create_access_token, verify_password
 from app.deps import CurrentUser
 from app.errors import AppError
@@ -45,6 +46,22 @@ def get_request_user(db: Session, user_id: int) -> CurrentUser:
         raise AppError("AUTH_REQUIRED")
     _ensure_not_blocked(user)
     return CurrentUser(id=user.id, nickname=user.nickname, role=user.role)  # type: ignore[arg-type]
+
+
+# ---- 給其他模組呼叫的介面 ------------------------------------------------------
+
+
+def get_credit_score(db: Session, user_id: int) -> int:
+    """目前信譽分數，給 penalties.ensure_can_book 用（決議 22）。使用者不存在丟 NOT_FOUND。不鎖、不 commit。"""
+    credit = db.scalar(select(User.credit_score).where(User.id == user_id))
+    if credit is None:
+        raise AppError("NOT_FOUND")
+    return credit
+
+
+def hash_password(password: str) -> str:
+    """密碼雜湊，給種子資料（app/seed.py）用（決議 24）；實作在 security。"""
+    return security.hash_password(password)
 
 LEVELS = [
     {"id": 1, "name": "新手", "description": "剛開始接觸羽球", "sort_order": 1},
