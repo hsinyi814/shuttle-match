@@ -1,5 +1,6 @@
 import { Alert, Button, Card, Descriptions, Form, Input, Radio, Space, Typography, message } from 'antd'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getLevels, getMe, updateMe } from '../api/auth'
 import { errorMessage } from '../api/errors'
 import type { Level, User } from '../api/types'
@@ -60,7 +61,12 @@ export function S02Profile() {
             <Card size="small" style={{ marginBottom: 12 }}>
               <Descriptions column={1} size="small">
                 <Descriptions.Item label="帳號">{me.account}</Descriptions.Item>
-                <Descriptions.Item label="信譽分數">{me.credit_score}</Descriptions.Item>
+                <Descriptions.Item label="信譽分數">
+                  <Space>
+                    {me.credit_score}
+                    <Link to="/me/credit">查看紀錄</Link>
+                  </Space>
+                </Descriptions.Item>
               </Descriptions>
             </Card>
 

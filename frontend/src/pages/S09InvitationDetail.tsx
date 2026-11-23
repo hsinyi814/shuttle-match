@@ -90,7 +90,20 @@ export function S09InvitationDetail() {
             : v.status === 'locked'
               ? '已結算，人數與每人金額已鎖定，無法再報名、退出或取消'
               : '已過結算時間，無法再報名、退出或取消'
-      return <Alert type="info" showIcon message={text} />
+      // 發起人在鎖定後到 S-10 確認出席與付款（UC-08）
+      const toAttendance = v.my_status === 'host' && (v.status === 'locked' || v.status === 'completed')
+      return (
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <Alert type="info" showIcon message={text} />
+          {toAttendance && (
+            <Link to={`/invitations/${v.id}/attendance`}>
+              <Button type={v.status === 'locked' ? 'primary' : 'default'} block>
+                {v.status === 'locked' ? '確認出席與付款' : '查看出席與付款'}
+              </Button>
+            </Link>
+          )}
+        </Space>
+      )
     }
 
     if (v.my_status === 'host') {

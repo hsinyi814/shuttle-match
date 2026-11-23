@@ -16,10 +16,27 @@ const SLOT_STATUS: Record<SlotStatus, { label: string; color: string }> = {
   closed: { label: '已關閉', color: 'default' },
 }
 
-// 球場方畫面的錯誤提示。SLOT_TAKEN 在這裡表示時段已有預約紀錄（docs/04：已預約的不可修改，只能刪 open 的），
-// 共用的「這個時段剛被預約了，請重新選擇」是寫給球友的，不適合這裡。
-const ownerError = (e: unknown) =>
-  e instanceof ApiError && e.code === 'SLOT_TAKEN' ? '這個時段已有預約紀錄，不能修改或刪除' : errorMessage(e)
+// 球場方畫面的錯誤提示（docs/04 第 3 章）。共用的 SLOT_TAKEN、SLOT_NOT_OPEN 文字是寫給球友的，不適合這裡；
+// 其餘幾個是時段管理才會遇到的碼，只在本頁處理。
+const OWNER_MESSAGES: Record<string, string> = {
+  SLOT_TAKEN: '這個時段已被預約，不能修改或刪除',
+  SLOT_NOT_OPEN: '已關閉的時段不能刪除',
+  SLOT_EXISTS: '這個場地在這一天、這個開始時間已經有時段了',
+  COURT_CLOSED: '這個場地已關閉，請先到「球場」把場地改回開放',
+  HAS_RESERVATION_HISTORY: '這個時段曾有預約紀錄，不能刪除，只能關閉',
+}
+const ownerError = (e: unknown) => (e instanceof ApiError && OWNER_MESSAGES[e.code]) || errorMessage(e)
+
+// VALIDATION_ERROR 的 details.fields（[{ field, message }]）中，屬於新增表單的欄位
+const NEW_SLOT_FIELDS = ['court_id', 'start_time', 'end_time', 'price'] as const
+const fieldErrors = (e: unknown) => {
+  if (!(e instanceof ApiError) || e.code !== 'VALIDATION_ERROR' || !Array.isArray(e.details.fields)) return []
+  return (e.details.fields as { field?: unknown; message?: unknown }[]).flatMap((f) =>
+    NEW_SLOT_FIELDS.includes(f.field as (typeof NEW_SLOT_FIELDS)[number]) && typeof f.message === 'string'
+      ? [{ name: f.field as (typeof NEW_SLOT_FIELDS)[number], errors: [f.message] }]
+      : [],
+  )
+}
 
 interface NewSlotValues {
   court_id: number
@@ -124,7 +141,10 @@ export function S13SlotManage() {
       message.success('已新增時段')
       form.resetFields(['start_time', 'end_time', 'price'])
     } catch (e) {
-      message.error(ownerError(e))
+      const fields = fieldErrors(e)
+      // 後端指出是哪一欄錯，就標在那一欄；其他錯誤（或沒有對應欄位的）用提示訊息
+      if (fields.length > 0) form.setFields(fields)
+      else message.error(ownerError(e))
     }
     await loadSlots('refresh')
     setCreating(false)

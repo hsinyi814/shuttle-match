@@ -104,7 +104,7 @@
 | S-07 | 發起邀約 | 球友 | 成員 2 | 期中 | 名稱、人數上限、分級範圍、結算時間與預估每人金額 | POST /invitations |
 | S-08 | 邀約列表 | 球友 | 成員 2 | 期中 | 篩選（日期、距離、分級）、邀約卡片（人數 n/上限、每人金額） | GET /invitations |
 | S-09 | 邀約詳情 | 球友 | 成員 2 | 期中 | 球場與時間、參加者暱稱與分級、報名／退出／取消按鈕 | GET /invitations/{id}、POST·DELETE /invitations/{id}/join、POST /invitations/{id}/cancel |
-| S-10 | 出席確認 | 發起人 | 成員 2 | 期末 | 參加者清單、出席與未出席標記、送出 | POST /invitations/{id}/attendance |
+| S-10 | 出席確認 | 發起人 | 成員 2 | 期末 | 參加者清單、出席與未出席標記、送出、參加者付款狀態 | GET /invitations/{id}、POST /invitations/{id}/attendance、PATCH /invitations/{id}/participants/{user_id}/pay-status |
 | S-11 | 信譽紀錄 | 球友 | 成員 2 | 期末 | 目前分數、扣分紀錄 | GET /me/credit |
 | S-12 | 球場與場地管理 | 球場方 | 成員 1 | 期中 | 球場表單、場地清單 | GET /me/venues、POST·PUT /venues、POST·PUT /courts |
 | S-13 | 時段與價格管理 | 球場方 | 成員 2 | 期中 | 月曆、新增與調價、開放與關閉 | GET /venues/{id}/slots?status=all、POST /courts/{id}/slots、PUT·DELETE /slots/{id} |
