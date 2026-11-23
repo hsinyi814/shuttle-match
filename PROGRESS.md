@@ -37,7 +37,7 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | 1 | `feat/db-migration` | 第一支 Alembic migration（9 張表、兩個部分唯一索引）與種子資料 | docs/03 第 2 章 | `alembic upgrade head` 可在 compose 的 postgres 成功；種子含五級分級、管理員、已審核球場方與示範球場時段、球友 | 無（最先做，其他後端都在等它） |
-| 2 | `feat/venues-search` | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date，預設只回 open）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
+| 2 | `feat/venues-search` | 球場、場地、時段的新增、修改、刪除與查詢：`GET /venues`（q、lat、lng、分頁，帶 lat、lng 依距離由近到遠）、`GET /venues/{id}`、`GET /venues/{id}/slots`（date、status：open 為預設，另有 booked、closed、all；all 只限該球場的球場方）、`GET /me/venues`、`POST·PUT /venues`、`POST /venues/{id}/courts`、`PUT /courts/{id}`、`POST /courts/{id}/slots`、`PUT·DELETE /slots/{id}` | UC-03、10、11；docs/04 4.2 | 有測試；球場方只能改自己的球場；已預約的時段不能修改、只能刪 open 的；`venues.service` 提供「取得球場座標」的方法給 invitations 呼叫（模組間不直接查表） | 1 |
 | 3 | `feat/reservations-book` | 預約：交易內 `select for update` 鎖時段並記錄當下價格 | UC-04；BR-01、02、11 | 併發測試（兩人同時預約只成功一筆，後到者回 `SLOT_TAKEN`）；信譽不足回 `CREDIT_TOO_LOW` | 2 |
 | 3b | `feat/reservations-list` | `GET /me/reservations`（分頁）、`GET /reservations/{id}` | UC-04、12；docs/04 4.3 | 球友只看得到自己的預約；詳情限預約者或該球場的球場方，否則回 `FORBIDDEN`；回應含 `invitation_id`（沒有則為 null）；S-06 靠這支，期中必做 | 3 |
 | 4 | `feat/reservations-cancel` | 取消預約 `DELETE /reservations/{id}`；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
@@ -96,10 +96,10 @@
 | ✅ 已完成 | ~~`feat/frontend-s04-venue-detail`~~ | S-04 球場詳情與時段選擇 | S-04 | 日期選擇、場地與時段格、價格；載入中、空清單、錯誤碼；360 px 不跑版 | 無（先接 mock） |
 | ✅ 已完成 | ~~`feat/frontend-s05-reserve`~~ | S-05 預約確認 | S-05；UC-04 | `SLOT_TAKEN` 顯示「這個時段剛被預約了，請重新選擇」並可返回重選 | 2 |
 | ✅ 已完成 | ~~`feat/frontend-s06-my-reservations`~~ | S-06 我的預約：取消、發起邀約入口，並顯示我發起與我參加的邀約（`GET /me/invitations`） | S-06；UC-05；docs/04 4.4 | 取消後清單更新；已發起邀約的預約不再顯示發起入口；我的邀約可點進 S-09；錯誤碼有提示 | 3 |
-| 5 | `feat/frontend-s02-profile` | S-02 個人資料與分級自評（附各級說明） | S-02；UC-02 | 顯示分級說明；儲存後有提示 | 無 |
-| 6 | `feat/frontend-s12-venue-manage` | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
-| 7 | `feat/frontend-s01-register` | S-01 補註冊與角色選擇 | S-01；UC-01 | 球場方註冊後提示「待審核」 | 無 |
-| 8 | `feat/frontend-s03-gps` | S-03 補 GPS 距離排序 | S-03；UC-03 | 不授權定位時退回關鍵字搜尋 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s02-profile`~~ | S-02 個人資料與分級自評（附各級說明） | S-02；UC-02 | 顯示分級說明；儲存後有提示 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s12-venue-manage`~~ | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s01-register`~~ | S-01 補註冊與角色選擇 | S-01；UC-01 | 球場方註冊後提示「待審核」 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s03-gps`~~ | S-03 補 GPS 距離排序 | S-03；UC-03 | 不授權定位時退回關鍵字搜尋 | 無 |
 | 9 | `feat/frontend-openapi-types` | 用後端 OpenAPI 產生型別，取代手寫的 `api/types.ts` | docs/01 第七章 | `npm run typecheck` 通過 | 後端 API 穩定後 |
 
 ### 成員 2（前端）
@@ -107,11 +107,11 @@
 | 順序 | 分支 | 要做什麼 | 對應規格 | 完成條件 | 要等誰 |
 |---|---|---|---|---|---|
 | ✅ 已完成 | ~~`feat/frontend-s08-invitation-list`~~（11/8） | S-08 邀約列表：篩選與邀約卡片（人數 n/上限、每人金額） | S-08；UC-07 | 空清單有畫面；卡片欄位與 docs/04 5.4 一致 | 無（先接 mock） |
-| 2 | `feat/frontend-s09-invitation-detail` | S-09 邀約詳情與報名、退出、取消 | S-09；UC-07 | 六個錯誤碼都有提示；只顯示暱稱與分級（NFR-06）；報名後人數與每人金額更新 | 1 |
-| 3 | `feat/frontend-s07-invitation-new` | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間；從 S-06 進來時網址帶 `?reservation_id=<預約 id>`，用它呼叫 `getReservation` 取得時段與費用，缺少時提示並回 S-06 | 無 |
-| 4 | `feat/frontend-s13-slot-manage` | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉 | 無 |
-| 5 | `feat/frontend-s14-owner-reservations` | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
-| 5b | `feat/frontend-s14-owner-actions` | S-14 期末處理：確認預約者到場或未到（`PATCH /reservations/{id}/attendance`）、更新付款狀態（`PATCH /reservations/{id}/pay-status`） | S-14；UC-08、12 | 未到要先確認再送出（用 `ConfirmButton`）；操作後清單更新；錯誤碼有提示 | 5 |
+| ✅ 已完成 | ~~`feat/frontend-s09-invitation-detail`~~（11/22） | S-09 邀約詳情與報名、退出、取消 | S-09；UC-07 | 六個錯誤碼都有提示；只顯示暱稱與分級（NFR-06）；報名後人數與每人金額更新 | 1 |
+| ✅ 已完成 | ~~`feat/frontend-s07-invitation-new`~~（11/22） | S-07 發起邀約：名稱、人數上限、分級範圍、結算時間、預估每人金額 | S-07；UC-06 | 人數限制 2 到 20；顯示結算時間；從 S-06 進來時網址帶 `?reservation_id=<預約 id>`，用它呼叫 `getReservation` 取得時段與費用，缺少時提示並回 S-06 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s13-slot-manage`~~（11/22） | S-13 時段與價格管理 | S-13；UC-11 | 已預約的時段不可修改；可新增與調價、開放與關閉；用 `GET /venues/{id}/slots?status=all` 列出全部時段 | `docs/venues-slots-status`（docs/04 補 status 參數） |
+| ✅ 已完成 | ~~`feat/frontend-s14-owner-reservations`~~（11/22） | S-14 球場方預約清單（期中只看） | S-14；UC-12 | 清單可依球場、日期、狀態篩選 | 無 |
+| ✅ 已完成 | ~~`feat/frontend-s14-owner-actions`~~（11/22，併入 `feat/frontend-s14-owner-reservations`） | S-14 期末處理：確認預約者到場或未到（`PATCH /reservations/{id}/attendance`）、更新付款狀態（`PATCH /reservations/{id}/pay-status`） | S-14；UC-08、12 | 未到要先確認再送出（用 `ConfirmButton`）；操作後清單更新；錯誤碼有提示 | 5 |
 | 6 | `feat/frontend-s10-s11` | S-10 出席確認與參加者付款狀態（`PATCH /invitations/{id}/participants/{user_id}/pay-status`）、S-11 信譽紀錄 `GET /me/credit`（期末） | S-10、11；UC-08、09 | 每位參加者都要標記才能送出；重複送出顯示 `ALREADY_CONFIRMED` 的提示 | 成員 4 的 6 |
 | 7 | `feat/frontend-s15-s17-admin` | S-15 到 S-17 管理員三個畫面（期末） | S-15 到 17；UC-14 到 17 | 審核、停權、調整信譽、分級維護 | 成員 4 的 7 |
 | 8 | `feat/test-e2e` | E2E 與前端單元測試（期末） | docs/01 第二章 | 主流程自動化通過 | 前面畫面完成 |
@@ -146,19 +146,19 @@
 | 狀態 | 畫面 | 負責 |
 |---|---|---|
 | ✅ | S-01 登入（註冊待補） | 成員 1 |
-| ⬜ | S-02 個人資料與分級 | 成員 1 |
-| ✅ | S-03 首頁：附近球場（GPS 排序待補） | 成員 1 |
+| ✅ | S-02 個人資料與分級 | 成員 1 |
+| ✅ | S-03 首頁：附近球場（含 GPS 排序） | 成員 1 |
 | ✅ | S-04 球場詳情與時段選擇 | 成員 1 |
 | ✅ | S-05 預約確認 | 成員 1 |
 | ✅ | S-06 我的預約 | 成員 1 |
-| ⬜ | S-07 發起邀約 | 成員 2 |
+| ✅ | S-07 發起邀約 | 成員 2 |
 | ✅ | S-08 邀約列表（分頁待補） | 成員 2 |
-| ⬜ | S-09 邀約詳情 | 成員 2 |
+| ✅ | S-09 邀約詳情 | 成員 2 |
 | ⬜ | S-10 出席確認（期末） | 成員 2 |
 | ⬜ | S-11 信譽紀錄（期末） | 成員 2 |
-| ⬜ | S-12 球場與場地管理 | 成員 1 |
-| ⬜ | S-13 時段與價格管理 | 成員 2 |
-| ⬜ | S-14 球場方預約清單 | 成員 2 |
+| ✅ | S-12 球場與場地管理 | 成員 1 |
+| ✅ | S-13 時段與價格管理 | 成員 2 |
+| ✅ | S-14 球場方預約清單 | 成員 2 |
 | ⬜ | S-15 球場方審核（期末） | 成員 2 |
 | ⬜ | S-16 使用者與信譽管理（期末） | 成員 2 |
 | ⬜ | S-17 分級定義（期末） | 成員 2 |

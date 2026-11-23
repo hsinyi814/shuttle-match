@@ -84,7 +84,7 @@
 |---|---|---|---|---|
 | GET | /venues | 已登入 | S-03 | 搜尋球場：q、lat、lng、page；帶 lat、lng 時依距離由近到遠排序 |
 | GET | /venues/{id} | 已登入 | S-04 | 球場詳情與場地清單 |
-| GET | /venues/{id}/slots | 已登入 | S-04 | 某日的時段：date，預設只回 open |
+| GET | /venues/{id}/slots | 已登入 | S-04、S-13 | 某日的時段：date、status；status 可為 open（預設）、booked、closed、all；all 只有該球場的球場方能帶，其他人回 FORBIDDEN |
 | GET | /me/venues | venue_owner | S-12 | 我的球場 |
 | POST·PUT | /venues | venue_owner | S-12 | 新增、修改球場，需為擁有者 |
 | POST·PUT | /courts | venue_owner | S-12 | 新增、修改場地（POST /venues/{id}/courts、PUT /courts/{id}） |
@@ -154,6 +154,17 @@ GET /venues?lat=24.9676&lng=121.1945&q=示範 回應 200，distance_km 只在帶
   "page": 1, "page_size": 20, "total": 1
 }
 ```
+
+GET /venues/3/slots?date=2026-11-20&status=all（球場方在 S-13 管理時段）回應 200，格式與只回 open 時相同，用 status 區分：
+
+```json
+[
+  { "id": 45, "court_id": 10, "court_no": "A1", "date": "2026-11-20", "start_time": "19:00", "end_time": "21:00", "price": 1200, "status": "booked" },
+  { "id": 46, "court_id": 10, "court_no": "A1", "date": "2026-11-20", "start_time": "21:00", "end_time": "23:00", "price": 900, "status": "closed" }
+]
+```
+
+可能的錯誤：status 帶 all 但不是該球場的球場方回 FORBIDDEN；status 不是上述四個值回 VALIDATION_ERROR。
 
 ### 5.3 預約與取消
 
