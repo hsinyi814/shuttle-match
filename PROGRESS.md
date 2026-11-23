@@ -43,8 +43,8 @@
 | ✅ 已完成 | ~~`feat/reservations-cancel`~~（併入 #44） | 取消預約 `DELETE /reservations/{id}`；邀約單同步取消 | UC-05；BR-12 | 邀約單已鎖定時回 `RESERVATION_HAS_LOCKED_INVITATION`；時段回到 open | 3 |
 | ✅ 已完成 | ~~`feat/penalties-apply`~~（#42） | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試）；另提供 `list_penalties(db, user_id)`（由舊到新，決議 23，`feat/penalties-list-order`）給成員 4 的 `GET /me/credit` 呼叫 | 1 |
 | ✅ 已完成 | ~~`feat/reservations-owner`~~（併入 #44） | 球場方預約清單 `GET /venue-owner/reservations`（venue_id、date、status、分頁）、付款狀態 `PATCH /reservations/{id}/pay-status`、確認預約者到場 `PATCH /reservations/{id}/attendance`（未到則扣 host_no_show） | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN`；重複確認不重複扣分 | 3、5 |
-| 🟨 已合併（#45），等成員 4 的結算邏輯 | ~~`feat/settle-scheduler`~~（#45） | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯 | 成員 4 的結算邏輯 |
-| 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用 | 3、成員 4 的報名 |
+| ✅ 已完成 | ~~`feat/settle-scheduler`~~（#45；`feat/reservations-direct-invitations` 拿掉 getattr 退路） | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯（接成員 4 #31 的 settle_due 測過） | 成員 4 的結算邏輯（#31 已合併） |
+| 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用；壓力測試納入邀約列表 `GET /invitations`（決議 21 改成逐筆呼叫 `get_reservation_summary`，超過 500 ms 再做批次版） | 3、成員 4 的報名 |
 
 ### 成員 4（後端）
 
@@ -140,7 +140,7 @@
 | ✅ | reservations：預約、取消、付款狀態、到場確認（#44） | 成員 3 | 真實作 |
 | ⬜ | invitations：發起、報名、退出、取消、結算、出席確認 | 成員 4 | 假資料（只有每人金額進位公式是真的） |
 | ✅ | penalties：扣分與信譽門檻（#42） | 成員 3 | 真實作 |
-| 🟨 | 結算排程（期末） | 成員 3 | 排程已合併（#45），要等成員 4 的 settle_due 合併後才會真的結算 |
+| ✅ | 結算排程（期末） | 成員 3 | 真實作（#45 排程 + 成員 4 #31 的 settle_due） |
 
 ## 前端畫面（docs/02 第 3 章）
 

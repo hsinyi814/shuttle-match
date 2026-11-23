@@ -29,20 +29,17 @@ from app.venues import service as venues_service
 
 
 def _invitation_id(db: Session, reservation_id: int) -> int | None:
+    """這筆預約的邀約單 id（含已取消的，決議 7）；沒有回 None。"""
     from app.invitations import service as invitations_service
 
-    # 成員 4 的 invitations 真實作合併前沒有這個函式，先回 None
-    lookup = getattr(invitations_service, "invitation_id_for_reservation", None)
-    return lookup(db, reservation_id) if lookup else None
+    return invitations_service.invitation_id_for_reservation(db, reservation_id)
 
 
 def _cancel_invitation(db: Session, reservation_id: int, now: datetime) -> None:
+    """同一交易內連動取消邀約單；已鎖定、完成或已過 settle_at 時丟 RESERVATION_HAS_LOCKED_INVITATION。"""
     from app.invitations import service as invitations_service
 
-    # 成員 4 的 invitations 真實作合併前沒有這個函式；那時也還沒有真的邀約單，略過即可
-    cancel_for_reservation = getattr(invitations_service, "cancel_for_reservation", None)
-    if cancel_for_reservation:
-        cancel_for_reservation(db, reservation_id, now)
+    invitations_service.cancel_for_reservation(db, reservation_id, now)
 
 
 # ---------- 內部輔助 ----------
