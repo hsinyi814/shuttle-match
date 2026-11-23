@@ -10,8 +10,8 @@
 |---|---|---|
 | ✅ | 規則、DDL、API 清單凍結 v1 | 11/6 |
 | ✅ | repo、骨架、CI 可用，全員能 docker compose up（PR #1 已合併，CI 通過） | 11/8 |
-| ⬜ | 球場方能上架時段，球友能搜尋並預約 | 11/10 |
-| ⬜ | 主流程跑通：搜尋、預約、發起、報名 | 11/14 |
+| ✅ | 球場方能上架時段，球友能搜尋並預約（後端全部真實作，畫面已接真後端點過） | 11/10 |
+| ✅ | 主流程跑通：搜尋、預約、發起、報名（成員 2 已在真後端點過發起與報名） | 11/14 |
 | ⬜ | 文件 A 到 D 定稿，完成一致性檢查 | 11/16 |
 | ⬜ | 8 分鐘簡報與 demo 彩排，備好備用錄影 | 11/17 |
 | ⬜ | 期中檢核報告 | 11/18 |
@@ -59,7 +59,7 @@
 | ✅ 5 已合併（PR #31） | `feat/invitations-settle` | 結算邏輯與管理員手動觸發 `POST /admin/invitations/{id}/settle` | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3、4。PR base 是 `feat/invitations-leave-cancel`；成員 3 的 7（排程，已合併）呼叫 `settle_due(db, now)`；請依序合併 #29 → #30 → #31 |
 | ✅ 6 已合併（PR #40） | `feat/invitations-attendance` | 發起人確認出席 `POST /invitations/{id}/attendance`、未到者扣分；更新參加者付款狀態 `PATCH /invitations/{id}/participants/{user_id}/pay-status`（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5。PR base 是 `feat/invitations-list-detail`；成員 3 的 `apply_penalty` 合併後轉正式 PR |
 | ✅ 7 已合併（PR #22） | `feat/auth-admin` | 管理員（期末）：`GET /admin/users`（role、status、q）、`PUT /admin/users/{id}/status`（審核、停權）、`POST /admin/users/{id}/credit-adjust`、`POST·PUT·DELETE /admin/levels` | UC-14 到 17 | 刪除使用中的分級回 409；所有端點只有 admin 能呼叫。PR base 是 `feat/auth-register-login`；credit-adjust 已改用成員 3 的 `penalties.adjust_credit`（#42 已合併）；請依序合併 #13 → #21 → #22 | 2、成員 3 的 5（已合併） |
-| 🟨 7b 待審（PR #38） | `feat/auth-credit` | `GET /me/credit`：目前分數與扣分紀錄（期末） | UC-09；docs/04 4.1 | 只回自己的紀錄；透過 `penalties.service.list_penalties` 取得，不直接查 penalties 資料表；由舊到新（決議 23） | 2、成員 3 的 5（都已合併；決議 23 由 #53 修正） |
+| ✅ 7b 已合併（PR #38） | `feat/auth-credit` | `GET /me/credit`：目前分數與扣分紀錄（期末） | UC-09；docs/04 4.1 | 只回自己的紀錄；透過 `penalties.service.list_penalties` 取得，不直接查 penalties 資料表；由舊到新（決議 23） | 2、成員 3 的 5（都已合併；決議 23 由 #53 修正） |
 | 8 | `feat/docs-test-plan` | 測試計畫（期末，不可砍） | 文件 E | — | 無 |
 
 ### 後端端點對照（docs/04 第 4 章，共 35 列）
@@ -135,10 +135,10 @@
 
 | 狀態 | 模組 | 負責 | 目前 |
 |---|---|---|---|
-| ⬜ | auth：註冊登入、個人資料、分級、管理員端點 | 成員 4 | 假資料 |
+| ✅ | auth：註冊登入、個人資料、分級、管理員端點、信譽紀錄（#13、#21、#22、#38） | 成員 4 | 真實作 |
 | ✅ | venues：球場、場地、時段、搜尋與 GPS 排序（#43） | 成員 3 | 真實作 |
 | ✅ | reservations：預約、取消、付款狀態、到場確認（#44） | 成員 3 | 真實作 |
-| ⬜ | invitations：發起、報名、退出、取消、結算、出席確認 | 成員 4 | 假資料（只有每人金額進位公式是真的） |
+| ✅ | invitations：發起、報名、退出、取消、結算、出席確認（#29、#30、#31、#39、#40） | 成員 4 | 真實作 |
 | ✅ | penalties：扣分與信譽門檻（#42） | 成員 3 | 真實作 |
 | ✅ | 結算排程（期末） | 成員 3 | 真實作（#45 排程 + 成員 4 #31 的 settle_due） |
 
@@ -156,7 +156,7 @@
 | ✅ | S-08 邀約列表 | 成員 2 |
 | ✅ | S-09 邀約詳情 | 成員 2 |
 | ✅ | S-10 出席確認（期末） | 成員 2 |
-| ✅ | S-11 信譽紀錄（期末，先接 mock；等 `feat/auth-credit`） | 成員 2 |
+| ✅ | S-11 信譽紀錄（期末；後端 `GET /me/credit` 已合併，畫面待在真後端點過） | 成員 2 |
 | ✅ | S-12 球場與場地管理 | 成員 1 |
 | ✅ | S-13 時段與價格管理 | 成員 2 |
 | ✅ | S-14 球場方預約清單 | 成員 2 |
@@ -168,7 +168,7 @@
 
 | 狀態 | 項目 |
 |---|---|
-| ⬜ | 文件 A 到 D 初稿（11/8 到 11/13） |
+| ✅ | 文件 A 到 D 初稿（11/8 到 11/13） |
 | ⬜ | 測試計畫、測試報告、壓力與併發測試（期末，不可砍） |
 | 🟨 | 文件 G（AI 使用記錄）：從現在每天記錄 |
 
