@@ -164,8 +164,16 @@ def apply_credit_change(db: Session, user_id: int, delta: int) -> int:
 
 
 def get_credit(user: CurrentUser) -> dict:
-    # 假資料，任務 7b 改成讀 users.credit_score 與 penalties.list_penalties
-    return {"credit_score": 85, "penalties": _penalties().list_penalties(user.id)}
+    # 假資料（docs/04 5.8）；真實作改呼叫 penalties_service.list_penalties(db, user.id)
+    return {
+        "credit_score": 85,
+        "penalties": [
+            {"id": 1, "type": "late_cancel", "points": -10, "reason": None, "invitation_id": None,
+             "reservation_id": 18, "created_at": "2026-11-19T10:00:00+08:00"},
+            {"id": 2, "type": "admin_adjust", "points": 5, "reason": "申訴成功", "invitation_id": None,
+             "reservation_id": None, "created_at": "2026-11-21T09:00:00+08:00"},
+        ],
+    }
 
 
 # ---- 管理員（UC-14～17；docs/04 4.1、5.7） ----
