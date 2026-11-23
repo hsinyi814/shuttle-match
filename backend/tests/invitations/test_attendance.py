@@ -258,3 +258,24 @@ def test_pay_status_validation(client, game):
 def test_pay_status_after_completed(client, game):
     _confirm(client, game["id"], _marks(game))
     assert _pay(client, game["id"], 9, "paid").status_code == 200
+
+
+# ---- S-10 的流程：從詳情拿 user_id，再確認出席、更新付款（PR #50） ----
+
+def test_s10_flow_uses_user_ids_from_detail(client, game):
+    """發起人看詳情拿到參加者的 user_id（排除發起人）組 marks 送出，再更新付款，詳情跟著變。"""
+    detail = client.get(f"{INV}/{game['id']}", headers=bearer(7)).json()
+    others = [p for p in detail["participants"] if not p["is_host"]]
+    assert sorted(p["user_id"] for p in others) == sorted([game["bob"], game["cat"]])
+    marks = [{"user_id": p["user_id"], "result": "no_show" if p["user_id"] == game["cat"] else "attended"}
+             for p in others]
+    assert _confirm(client, game["id"], marks).status_code == 200
+
+    r = client.patch(f"{INV}/{game['id']}/participants/{game['bob']}/pay-status",
+                     json={"pay_status": "paid"}, headers=bearer(7))
+    assert r.status_code == 200
+
+    parts = {p["user_id"]: p for p in client.get(f"{INV}/{game['id']}", headers=bearer(7)).json()["participants"]}
+    assert parts[7]["attend_status"] == "registered"  # 發起人自己不標記（docs/03）
+    assert (parts[game["bob"]]["attend_status"], parts[game["bob"]]["pay_status"]) == ("attended", "paid")
+    assert (parts[game["cat"]]["attend_status"], parts[game["cat"]]["pay_status"]) == ("no_show", "unpaid")
