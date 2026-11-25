@@ -164,7 +164,7 @@ export function S09InvitationDetail() {
                   <List.Item>
                     <Space wrap>
                       <Typography.Text>{p.nickname}</Typography.Text>
-                      {p.is_host && <Tag color="blue">發起人</Tag>}
+                      {p.is_host && <Tag color="orange">發起人</Tag>}
                     </Space>
                     <Typography.Text type="secondary">{p.level ?? '未自評分級'}</Typography.Text>
                   </List.Item>

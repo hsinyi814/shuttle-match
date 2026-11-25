@@ -167,7 +167,7 @@ export function S17LevelManage() {
                   <Space wrap>
                     <Tag>{l.sort_order}</Tag>
                     <Typography.Text strong>{l.name}</Typography.Text>
-                    {editing?.id === l.id && <Tag color="blue">編輯中</Tag>}
+                    {editing?.id === l.id && <Tag color="orange">編輯中</Tag>}
                   </Space>
                   {l.description && <Typography.Text type="secondary">{l.description}</Typography.Text>}
                   <Space wrap>

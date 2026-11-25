@@ -14,6 +14,7 @@
     "gen:api": "openapi-typescript openapi.json -o src/api/schema.d.ts --default-non-nullable false"
   },
   "dependencies": {
+    "@ant-design/icons": "5.6.1",
     "antd": "5.22.5",
     "react": "18.3.1",
     "react-dom": "18.3.1",

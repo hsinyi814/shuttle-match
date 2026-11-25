@@ -1,28 +1,41 @@
-import { Button, Layout, Menu, Typography } from 'antd'
+import {
+  AuditOutlined,
+  CalendarOutlined,
+  ClockCircleOutlined,
+  ProfileOutlined,
+  SearchOutlined,
+  ShopOutlined,
+  TagsOutlined,
+  TeamOutlined,
+  UserOutlined,
+  UsergroupAddOutlined,
+} from '@ant-design/icons'
+import { Button, Layout, Typography } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import type { Role } from '../api/types'
 import { useAuth } from '../auth/useAuth'
+import { BottomNav, type NavItem } from '../components/BottomNav'
 
-const MENU: Record<Role, { key: string; label: string }[]> = {
+const MENU: Record<Role, NavItem[]> = {
   player: [
-    { key: '/', label: '找球場' },
-    { key: '/invitations', label: '零打邀約' },
-    { key: '/me/reservations', label: '我的預約' },
-    { key: '/profile', label: '我的' },
+    { key: '/', label: '找球場', icon: <SearchOutlined /> },
+    { key: '/invitations', label: '零打邀約', icon: <TeamOutlined /> },
+    { key: '/me/reservations', label: '我的預約', icon: <CalendarOutlined /> },
+    { key: '/profile', label: '我的', icon: <UserOutlined /> },
   ],
   venue_owner: [
-    { key: '/owner/venues', label: '球場' },
-    { key: '/owner/slots', label: '時段' },
-    { key: '/owner/reservations', label: '預約' },
+    { key: '/owner/venues', label: '球場', icon: <ShopOutlined /> },
+    { key: '/owner/slots', label: '時段', icon: <ClockCircleOutlined /> },
+    { key: '/owner/reservations', label: '預約', icon: <ProfileOutlined /> },
   ],
   admin: [
-    { key: '/admin/owners', label: '審核' },
-    { key: '/admin/users', label: '使用者' },
-    { key: '/admin/levels', label: '分級' },
+    { key: '/admin/owners', label: '審核', icon: <AuditOutlined /> },
+    { key: '/admin/users', label: '使用者', icon: <UsergroupAddOutlined /> },
+    { key: '/admin/levels', label: '分級', icon: <TagsOutlined /> },
   ],
 }
 
-/** 手機優先：上方標題列、下方固定的導覽列，內容最寬 720px。 */
+/** 手機優先：上方標題列、下方浮起來的導覽列，內容最寬 720px。 */
 export function AppLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -38,16 +51,20 @@ export function AppLayout() {
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Layout.Header
-        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 16px' }}
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '0 16px',
+          // 主色往深一點的漸層，改主色時要一起改
+          background: 'linear-gradient(135deg, #f26a1b 0%, #ea580c 55%, #d9500a 100%)',
+        }}
       >
         <Typography.Text strong style={{ color: '#fff', fontSize: 18 }}>
           揪拍
         </Typography.Text>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-          <Typography.Text
-            ellipsis
-            style={{ color: '#fff', maxWidth: 140 }}
-          >
+          <Typography.Text ellipsis style={{ color: '#fff', maxWidth: 140 }}>
             {user.nickname}
           </Typography.Text>
           <Button
@@ -61,16 +78,10 @@ export function AppLayout() {
           </Button>
         </div>
       </Layout.Header>
-      <Layout.Content style={{ padding: 16, paddingBottom: 72, width: '100%', maxWidth: 720, margin: '0 auto' }}>
+      <Layout.Content style={{ padding: 16, paddingBottom: 96, width: '100%', maxWidth: 720, margin: '0 auto' }}>
         <Outlet />
       </Layout.Content>
-      <Menu
-        mode="horizontal"
-        selectedKeys={selected ? [selected] : []}
-        items={items}
-        onClick={(e) => navigate(e.key)}
-        style={{ position: 'fixed', bottom: 0, left: 0, right: 0, justifyContent: 'space-around', borderTop: '1px solid #eee' }}
-      />
+      <BottomNav items={items} selected={selected} />
     </Layout>
   )
 }
