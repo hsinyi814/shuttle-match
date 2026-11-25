@@ -125,7 +125,7 @@ CREATE INDEX ix_invitations_status_settle ON invitations (status, settle_at);
 CREATE INDEX ix_participations_user ON participations (user_id);
 ```
 
-種子資料：levels 五級（新手、初階、中階、中高階、高階，sort_order 1 到 5）；一組管理員帳號、一組已審核的球場方帳號與一間示範球場（含場地與時段）、數個球友帳號。
+種子資料：levels 五級（新手、初階、中階、中高階、高階，sort_order 1 到 5）；一組管理員帳號、一組已審核的球場方帳號與三間球場（含場地與時段）、一組待審核的球場方、數個球友帳號，以及三場示範邀約（含發起人的預約與已報名者）。帳號與密碼見 README「真後端的種子帳號」。
 
 ## 3. 狀態轉換
 

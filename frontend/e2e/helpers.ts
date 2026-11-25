@@ -4,8 +4,8 @@ export const API = `${process.env.E2E_API_URL ?? 'http://localhost:8000'}/api/v1
 
 // 種子帳號（backend/app/seed.py）。球友一律在測試裡新註冊，不依賴種子球友目前的報名與信譽狀態
 export const SEED = {
-  admin: { account: 'admin', password: 'admin1234' },
-  owner: { account: 'owner1', password: 'owner1234' },
+  admin: { account: 'admin', password: 'Admin2026' },
+  owner: { account: 'owner1', password: 'Owner2026' },
 }
 
 const RUN = Date.now().toString(36).slice(-6)
