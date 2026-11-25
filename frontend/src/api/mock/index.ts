@@ -1,9 +1,13 @@
-// mock 資料取自 docs/04-api.md 第 5 章，並擴充成「有狀態」：報名、預約、取消會真的改變資料，
-// 重新整理頁面會重置。後端完成後把 VITE_USE_MOCK 設為 false 即可切換成真的 API。
+// mock 資料的內容跟後端種子資料（backend/app/seed.py）一致：同樣的暱稱、三間球場、三場示範邀約，
+// 並擴充成「有狀態」：報名、預約、取消會真的改變資料，重新整理頁面會重置。
+// 後端完成後把 VITE_USE_MOCK 設為 false 即可切換成真的 API。
 //
-// 測試帳號（密碼隨意，填 wrong 會回 INVALID_CREDENTIALS）：
-//   owner   球場方     admin  管理員      其他帳號  球友 Ann
-//   pending 回 ACCOUNT_PENDING    banned 回 ACCOUNT_SUSPENDED
+// 登入（密碼隨意，填 wrong 會回 INVALID_CREDENTIALS）：
+//   owner1 或 owner  球場方 林老闆      admin  管理員      其他帳號  球友 小安（ann）
+//   owner2 或 pending  回 ACCOUNT_PENDING      banned  回 ACCOUNT_SUSPENDED
+// 和種子資料不同的地方（只有 mock 有，為了能點到這些情境）：
+//   - 一場已額滿的邀約、一場已結算鎖定的邀約（可測出席確認）、一筆還沒發起邀約的預約、一個已關閉的時段
+//   - 不管用哪個球友帳號登入，操作的都是小安（mock 只有一個「我」）
 import { ApiError } from '../errors'
 import { addDays, taipeiToday } from '../../utils/format'
 import type {
@@ -74,14 +78,14 @@ const levels: Level[] = [
 const levelName = (id: number) => levels.find((l) => l.id === id)?.name ?? ''
 
 const users: User[] = [
-  { id: 7, account: 'ann', nickname: 'Ann', role: 'player', status: 'active', level_id: 3, credit_score: 85 },
-  { id: 9, account: 'bob', nickname: 'Bob', role: 'player', status: 'active', level_id: 2, credit_score: 100 },
-  { id: 11, account: 'cat', nickname: 'Cat', role: 'player', status: 'active', level_id: 3, credit_score: 80 },
-  { id: 12, account: 'dan', nickname: 'Dan', role: 'player', status: 'active', level_id: 1, credit_score: 100 },
-  { id: 13, account: 'eve', nickname: 'Eve', role: 'player', status: 'active', level_id: 5, credit_score: 100 },
-  { id: 2, account: 'owner', nickname: '示範球場方', role: 'venue_owner', status: 'active', level_id: null, credit_score: 100 },
-  { id: 20, account: 'newowner', nickname: '新球場方', role: 'venue_owner', status: 'pending', level_id: null, credit_score: 100 },
-  { id: 1, account: 'admin', nickname: '管理員', role: 'admin', status: 'active', level_id: null, credit_score: 100 },
+  { id: 7, account: 'ann', nickname: '小安', role: 'player', status: 'active', level_id: 3, credit_score: 100 },
+  { id: 9, account: 'bob', nickname: '阿博', role: 'player', status: 'active', level_id: 2, credit_score: 100 },
+  { id: 11, account: 'cat', nickname: '凱特', role: 'player', status: 'active', level_id: 5, credit_score: 100 },
+  { id: 12, account: 'dan', nickname: '丹尼', role: 'player', status: 'active', level_id: 1, credit_score: 100 },
+  { id: 13, account: 'eve', nickname: '小夏', role: 'player', status: 'active', level_id: 2, credit_score: 50 },
+  { id: 2, account: 'owner1', nickname: '林老闆', role: 'venue_owner', status: 'active', level_id: null, credit_score: 100 },
+  { id: 20, account: 'owner2', nickname: '新球場老闆', role: 'venue_owner', status: 'pending', level_id: null, credit_score: 100 },
+  { id: 1, account: 'admin', nickname: '揪拍管理員', role: 'admin', status: 'active', level_id: null, credit_score: 100 },
 ]
 const ME = 7
 const userById = (id: number) => users.find((u) => u.id === id)
@@ -95,33 +99,44 @@ interface MockCourt { id: number; venue_id: number; court_no: string; floor_type
 interface MockSlot { id: number; court_id: number; date: string; start_time: string; end_time: string; price: number; status: 'open' | 'booked' | 'closed' }
 
 const venues: MockVenue[] = [
-  { id: 3, name: '示範羽球館', address: '桃園市示範路 1 號', latitude: 24.9651, longitude: 121.191, open_hours: '09:00-22:00', phone: '03-1234567', distance_km: 0.5 },
-  { id: 4, name: '北區運動中心', address: '桃園市北區路 88 號', latitude: 25.01, longitude: 121.22, open_hours: '08:00-21:00', phone: '03-7654321', distance_km: 3.2 },
+  { id: 3, name: '飛羽運動館', address: '桃園市中壢區青埔路二段 88 號', latitude: 24.9651, longitude: 121.191, open_hours: '08:00-22:00', phone: '03-123-4567', distance_km: 0.5 },
+  { id: 4, name: '拍拍羽球場', address: '桃園市桃園區中正路 120 號', latitude: 25.001, longitude: 121.204, open_hours: '09:00-23:00', phone: '03-765-4321', distance_km: 4.2 },
+  { id: 5, name: '高手羽球館', address: '桃園市平鎮區中豐路 300 號', latitude: 24.944, longitude: 121.218, open_hours: '10:00-22:00', phone: '03-456-7890', distance_km: 3.6 },
 ]
 const courts: MockCourt[] = [
   { id: 10, venue_id: 3, court_no: 'A1', floor_type: '木地板', status: 'active' },
   { id: 11, venue_id: 3, court_no: 'A2', floor_type: 'PU', status: 'active' },
-  { id: 12, venue_id: 4, court_no: 'B1', floor_type: 'PU', status: 'active' },
+  { id: 12, venue_id: 4, court_no: 'A1', floor_type: '木地板', status: 'active' },
+  { id: 13, venue_id: 4, court_no: 'A2', floor_type: 'PU', status: 'active' },
+  { id: 14, venue_id: 5, court_no: 'A1', floor_type: '木地板', status: 'active' },
+  { id: 15, venue_id: 5, court_no: 'A2', floor_type: 'PU', status: 'active' },
 ]
-// 時段日期相對於「今天（Asia/Taipei）」，避免 mock 日期過期後畫面變空
+// 時段跟種子資料一樣：從明天起 14 天，每個場地每天 10:00、14:00、19:00 三段；價格依球場。
+// 日期相對於「今天（Asia/Taipei）」，避免 mock 日期過期後畫面變空。
 const dayFromNow = (n: number) => addDays(taipeiToday(), n)
-const slots: MockSlot[] = [
-  { id: 45, court_id: 10, date: dayFromNow(2), start_time: '19:00', end_time: '21:00', price: 1200, status: 'booked' },
-  { id: 46, court_id: 10, date: dayFromNow(2), start_time: '21:00', end_time: '23:00', price: 900, status: 'open' },
-  { id: 47, court_id: 11, date: dayFromNow(3), start_time: '09:00', end_time: '11:00', price: 600, status: 'booked' },
-  { id: 48, court_id: 11, date: dayFromNow(3), start_time: '19:00', end_time: '21:00', price: 1500, status: 'booked' },
-  { id: 49, court_id: 12, date: dayFromNow(4), start_time: '10:00', end_time: '12:00', price: 800, status: 'booked' },
-  { id: 50, court_id: 10, date: dayFromNow(4), start_time: '19:00', end_time: '21:00', price: 1000, status: 'booked' },
-  { id: 51, court_id: 12, date: dayFromNow(5), start_time: '14:00', end_time: '16:00', price: 1200, status: 'booked' },
-  { id: 52, court_id: 11, date: dayFromNow(6), start_time: '19:00', end_time: '21:00', price: 1100, status: 'open' },
-  { id: 53, court_id: 12, date: dayFromNow(4), start_time: '14:00', end_time: '16:00', price: 800, status: 'open' },
-  { id: 54, court_id: 10, date: dayFromNow(0), start_time: '19:00', end_time: '21:00', price: 1000, status: 'open' },
-  { id: 55, court_id: 11, date: dayFromNow(0), start_time: '21:00', end_time: '23:00', price: 800, status: 'open' },
-  { id: 56, court_id: 11, date: dayFromNow(1), start_time: '19:00', end_time: '21:00', price: 1100, status: 'open' },
-  // 57：已關閉（S-13 用 status=all 才看得到，可重新開放）
-  { id: 57, court_id: 10, date: dayFromNow(1), start_time: '21:00', end_time: '23:00', price: 900, status: 'closed' },
-]
-let nextVenue = 5, nextCourt = 13, nextSlot = 60
+const SLOT_TIMES: [string, string][] = [['10:00', '12:00'], ['14:00', '16:00'], ['19:00', '21:00']]
+const SLOT_DAYS = 14
+const VENUE_PRICE: Record<number, number> = { 3: 900, 4: 700, 5: 1200 }
+let slotSeq = 1
+const slots: MockSlot[] = []
+for (const c of courts) {
+  for (let d = 1; d <= SLOT_DAYS; d++) {
+    for (const [start_time, end_time] of SLOT_TIMES) {
+      slots.push({ id: slotSeq++, court_id: c.id, date: dayFromNow(d), start_time, end_time, price: VENUE_PRICE[c.venue_id], status: 'open' })
+    }
+  }
+}
+const slotAt = (courtId: number, daysFromNow: number, start: string): MockSlot =>
+  slots.find((x) => x.court_id === courtId && x.date === dayFromNow(daysFromNow) && x.start_time === start) as MockSlot
+// 給示範預約用：標成已預約並回傳時段編號
+const book = (courtId: number, daysFromNow: number, start: string): number => {
+  const slot = slotAt(courtId, daysFromNow, start)
+  slot.status = 'booked'
+  return slot.id
+}
+// 只有 mock 有：一個已關閉的時段，S-13 可以練習「重新開放」
+slotAt(10, 1, '14:00').status = 'closed'
+let nextVenue = 6, nextCourt = 16, nextSlot = slotSeq
 
 const courtOf = (id: number) => courts.find((c) => c.id === id) as MockCourt
 const venueOf = (id: number) => venues.find((v) => v.id === id) as MockVenue
@@ -148,12 +163,14 @@ const venueListItem = (v: MockVenue, withDistance: boolean): VenueListItem => {
 // 預約
 interface MockReservation { id: number; mine: boolean; slot_id: number; status: ReservationStatus; pay_status: PayStatus; total_fee: number; invitation_id: number | null }
 const reservations: MockReservation[] = [
-  { id: 18, mine: true, slot_id: 45, status: 'active', pay_status: 'unpaid', total_fee: 1200, invitation_id: 12 },
-  { id: 19, mine: true, slot_id: 47, status: 'active', pay_status: 'unpaid', total_fee: 600, invitation_id: null },
-  { id: 20, mine: true, slot_id: 48, status: 'active', pay_status: 'paid', total_fee: 1500, invitation_id: 16 },
-  { id: 21, mine: false, slot_id: 49, status: 'active', pay_status: 'unpaid', total_fee: 800, invitation_id: 13 },
-  { id: 22, mine: false, slot_id: 50, status: 'active', pay_status: 'unpaid', total_fee: 1000, invitation_id: 14 },
-  { id: 23, mine: false, slot_id: 51, status: 'active', pay_status: 'unpaid', total_fee: 1200, invitation_id: 15 },
+  // 種子資料的三場示範邀約各有一筆預約：小安（我）、阿博、凱特
+  { id: 18, mine: true, slot_id: book(10, 1, '19:00'), status: 'active', pay_status: 'unpaid', total_fee: 900, invitation_id: 12 },
+  { id: 19, mine: false, slot_id: book(13, 2, '10:00'), status: 'active', pay_status: 'unpaid', total_fee: 700, invitation_id: 13 },
+  { id: 20, mine: false, slot_id: book(11, 3, '19:00'), status: 'active', pay_status: 'unpaid', total_fee: 900, invitation_id: 14 },
+  // 只有 mock 有：我的已結算邀約（可測出席確認）、別人發起的額滿邀約、一筆還沒發起邀約的預約（可測 S-07）
+  { id: 21, mine: true, slot_id: book(12, 4, '19:00'), status: 'active', pay_status: 'paid', total_fee: 700, invitation_id: 16 },
+  { id: 22, mine: false, slot_id: book(14, 5, '19:00'), status: 'active', pay_status: 'unpaid', total_fee: 1200, invitation_id: 15 },
+  { id: 23, mine: true, slot_id: book(15, 6, '10:00'), status: 'active', pay_status: 'unpaid', total_fee: 1200, invitation_id: null },
 ]
 let nextReservation = 24
 const reservationOut = (r: MockReservation): Reservation => {
@@ -176,16 +193,18 @@ interface MockInvitation {
 }
 const p = (user_id: number, is_host = false): MockParticipant => ({ user_id, is_host, attend: 'registered', pay_status: 'unpaid' })
 const invitations: MockInvitation[] = [
-  // 12：我（Ann）發起，開放中
-  { id: 12, title: '週五晚間零打', status: 'open', reservation_id: 18, max_players: 8, min_level_id: 2, max_level_id: 4, participants: [p(7, true), p(9), p(11)], locked_headcount: null },
-  // 13：Bob 發起，我可以報名
-  { id: 13, title: '週日早場零打', status: 'open', reservation_id: 21, max_players: 6, min_level_id: 1, max_level_id: 3, participants: [p(9, true), p(12)], locked_headcount: null },
-  // 14：已額滿（報名會回 INVITATION_FULL）
-  { id: 14, title: '週日晚間雙打', status: 'open', reservation_id: 22, max_players: 2, min_level_id: 1, max_level_id: 5, participants: [p(9, true), p(13)], locked_headcount: null },
-  // 15：只收中高階以上（我是中階，報名會回 LEVEL_NOT_ALLOWED）
-  { id: 15, title: '高手對打', status: 'open', reservation_id: 23, max_players: 6, min_level_id: 4, max_level_id: 5, participants: [p(13, true)], locked_headcount: null },
+  // 12 到 14 跟種子資料一樣
+  // 12：我（小安）發起，開放中，阿博與丹尼已報名
+  { id: 12, title: '晚間零打', status: 'open', reservation_id: 18, max_players: 8, min_level_id: 1, max_level_id: 5, participants: [p(7, true), p(9), p(12)], locked_headcount: null },
+  // 13：阿博發起，我可以報名
+  { id: 13, title: '早場輕鬆打', status: 'open', reservation_id: 19, max_players: 6, min_level_id: 1, max_level_id: 3, participants: [p(9, true), p(12)], locked_headcount: null },
+  // 14：只收中高階以上（我是中階，報名會回 LEVEL_NOT_ALLOWED）
+  { id: 14, title: '高手對打', status: 'open', reservation_id: 20, max_players: 4, min_level_id: 4, max_level_id: 5, participants: [p(11, true)], locked_headcount: null },
+  // 15、16 只有 mock 有
+  // 15：已額滿（報名會回 INVITATION_FULL）
+  { id: 15, title: '雙打對戰', status: 'open', reservation_id: 22, max_players: 2, min_level_id: 1, max_level_id: 5, participants: [p(9, true), p(13)], locked_headcount: null },
   // 16：我發起、已結算鎖定，可測試出席確認（S-10）
-  { id: 16, title: '週六晚間零打', status: 'locked', reservation_id: 20, max_players: 6, min_level_id: 2, max_level_id: 4, participants: [p(7, true), p(9), p(11)], locked_headcount: 3 },
+  { id: 16, title: '已結算的零打', status: 'locked', reservation_id: 21, max_players: 6, min_level_id: 1, max_level_id: 5, participants: [p(7, true), p(9), p(11)], locked_headcount: 3 },
 ]
 let nextInvitation = 17
 
@@ -224,11 +243,8 @@ const invDetail = (i: MockInvitation): InvitationDetail => {
 const invById = (id: number) => invitations.find((i) => i.id === id) ?? fail('NOT_FOUND')
 
 // points 是分數變動值：扣分為負數，admin_adjust 可正可負；reason 只有 admin_adjust 有值
-const penalties: CreditInfo['penalties'] = [
-  { id: 1, type: 'late_cancel', points: -10, reason: null, invitation_id: null, reservation_id: 18, created_at: '2026-11-19T10:00:00+08:00' },
-  { id: 2, type: 'admin_adjust', points: 5, reason: '申訴成功', invitation_id: null, reservation_id: null, created_at: '2026-11-21T09:00:00+08:00' },
-]
-let nextPenalty = 3
+const penalties: CreditInfo['penalties'] = [] // 種子資料沒有扣分紀錄；取消預約太晚、管理員調整信譽時才會出現
+let nextPenalty = 1
 const addPenalty = (userId: number, type: CreditInfo['penalties'][number]['type'], points: number, extra: { reservation_id?: number; reason?: string } = {}) => {
   const u = userById(userId)
   if (u) u.credit_score = Math.max(0, u.credit_score + points)
@@ -247,9 +263,10 @@ const routes: Record<string, Handler> = {
   'POST /auth/login': ({ body }) => {
     const { account, password } = body as { account: string; password: string }
     if (password === 'wrong') fail('INVALID_CREDENTIALS')
-    if (account === 'pending') fail('ACCOUNT_PENDING')
+    if (account === 'pending' || account === 'owner2') fail('ACCOUNT_PENDING')
     if (account === 'banned') fail('ACCOUNT_SUSPENDED')
-    const u = users.find((x) => x.account === account && x.role !== 'player') ?? users[0]
+    const key = account === 'owner' ? 'owner1' : account // 舊的 mock 帳號 owner 仍然可用
+    const u = users.find((x) => x.account === key && x.role !== 'player') ?? users[0]
     const res: LoginResponse = { access_token: 'mock-jwt-token', token_type: 'bearer', user: { id: u.id, nickname: u.nickname, role: u.role } }
     return res
   },
