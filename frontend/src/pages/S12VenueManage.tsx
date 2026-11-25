@@ -256,7 +256,11 @@ export function S12VenueManage() {
             size="small"
             style={{ marginBottom: 12 }}
             title={v.name}
-            extra={<Button onClick={() => setVenueModal({ venue: v })}>修改</Button>}
+            extra={
+              <Button size="small" onClick={() => setVenueModal({ venue: v })}>
+                修改
+              </Button>
+            }
           >
             <Space direction="vertical" size={2} style={{ width: '100%', marginBottom: 8 }}>
               <Typography.Text>{v.address}</Typography.Text>
