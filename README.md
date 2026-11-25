@@ -54,3 +54,20 @@ npm run e2e
 - 後端不在 8000 port 時設 `E2E_API_URL`，例如 `E2E_API_URL=http://localhost:9000`。
 - 失敗時會留下截圖與 trace：`npx playwright show-report`。
 - 測試會在資料庫留下預約與邀約。時段不夠用時，用 `docker compose down -v` 重建資料庫（會清掉所有本機資料）。
+
+## API 型別（由後端的 OpenAPI 產生）
+
+前端的資料型別（`frontend/src/api/schema.d.ts`）是從後端的 OpenAPI 自動產生的，不要手動編輯。`frontend/src/api/types.ts` 負責取好記的名字，畫面一律從 `types.ts` import。
+
+後端改了 API（欄位、錯誤碼的資料結構）之後，要更新：
+
+```
+# 1. 重新匯出後端的 OpenAPI 快照（不需要資料庫）
+docker compose run --rm --no-deps backend python -c "import json; from app.main import app; print(json.dumps(app.openapi(), ensure_ascii=False, indent=2))" > frontend/openapi.json
+# 2. 重新產生型別
+cd frontend && npm run gen:api
+# 3. 修掉 typecheck 報的錯（那就是前後端對不上的地方）
+npm run typecheck
+```
+
+`openapi.json` 與 `schema.d.ts` 都要一起提交。

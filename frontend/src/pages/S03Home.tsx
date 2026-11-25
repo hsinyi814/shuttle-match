@@ -94,7 +94,7 @@ export function S03Home() {
                 <Typography.Text strong>{v.name}</Typography.Text>
                 <div>{v.address}</div>
                 <Typography.Text type="secondary">
-                  {v.distance_km !== undefined && `${v.distance_km} 公里 · `}
+                  {typeof v.distance_km === 'number' && `${v.distance_km} 公里 · `}
                   {/* 沒有開放時段時是 null；真後端曾經整個欄位不回（undefined），一律不顯示 */}
                   {typeof v.min_price === 'number' && (
                     <>

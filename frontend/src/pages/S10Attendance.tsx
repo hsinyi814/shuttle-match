@@ -85,8 +85,8 @@ export function S10Attendance() {
   )
 
   const guests = invitation?.participants.filter((p) => !p.is_host) ?? []
-  const allMarked = guests.every((p) => p.user_id !== undefined && marks[p.user_id] !== undefined)
-  const noShowCount = guests.filter((p) => p.user_id !== undefined && marks[p.user_id] === 'no_show').length
+  const allMarked = guests.every((p) => typeof p.user_id === 'number' && marks[p.user_id] !== undefined)
+  const noShowCount = guests.filter((p) => typeof p.user_id === 'number' && marks[p.user_id] === 'no_show').length
 
   const submit = async () => {
     if (!invitation || !allMarked) return
@@ -105,7 +105,7 @@ export function S10Attendance() {
   }
 
   const togglePay = async (p: Participant) => {
-    if (!invitation || p.user_id === undefined) return
+    if (!invitation || typeof p.user_id !== 'number') return
     const next: PayStatus = p.pay_status === 'paid' ? 'unpaid' : 'paid'
     setPayingId(p.user_id)
     try {
@@ -128,7 +128,7 @@ export function S10Attendance() {
     if (v.status === 'cancelled') return <Alert type="info" showIcon message="這場邀約已取消" action={back} />
     if (v.status === 'open') return <Alert type="info" showIcon message="邀約結算鎖定、開打後才能確認出席" action={back} />
     // 發起人應該拿得到每位參加者的 user_id；拿不到表示後端還沒照 docs/04 5.5 提供
-    if (guests.some((p) => p.user_id === undefined)) {
+    if (guests.some((p) => typeof p.user_id !== 'number')) {
       return <Alert type="error" showIcon message="無法取得參加者資料，請稍後再試" action={back} />
     }
 

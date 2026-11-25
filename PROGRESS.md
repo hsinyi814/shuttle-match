@@ -100,7 +100,7 @@
 | ✅ 已完成 | ~~`feat/frontend-s12-venue-manage`~~（11/23 已用真後端驗證 API；11/24 已接真後端點過，手機寬度畫面確認） | S-12 球場與場地管理 | S-12；UC-10 | 球場表單、場地清單 | 無 |
 | ✅ 已完成 | ~~`feat/frontend-s01-register`~~（11/23 已用真後端驗證 API；11/24 已接真後端點過，手機寬度畫面確認） | S-01 補註冊與角色選擇 | S-01；UC-01 | 球場方註冊後提示「待審核」 | 無 |
 | ✅ 已完成 | ~~`feat/frontend-s03-gps`~~（11/23 已用真後端驗證 API 與距離排序；11/24 已接真後端點過，含定位允許與拒絕、手機寬度畫面確認） | S-03 補 GPS 距離排序 | S-03；UC-03 | 不授權定位時退回關鍵字搜尋 | 無 |
-| 9 | `feat/frontend-openapi-types` | 用後端 OpenAPI 產生型別，取代手寫的 `api/types.ts` | docs/01 第七章 | `npm run typecheck` 通過 | 後端 API 穩定後 |
+| ✅ 已完成 | ~~`feat/frontend-openapi-types`~~ | 用後端 OpenAPI 產生型別，取代手寫的 `api/types.ts` | docs/01 第七章 | `npm run typecheck` 通過 | 後端 API 穩定後 |
 
 ### 成員 2（前端）
 
