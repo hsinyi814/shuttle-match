@@ -48,6 +48,6 @@ body {
 }
 .bottom-nav__item.is-active {
   background: #ffedd5; /* 主色的淡色底，改主色時要一起改 */
-  color: #ea580c; /* 主色 */
+  color: #c2410c; /* 主色的文字版（見 theme.ts 的 TEXT_ORANGE） */
   font-weight: 600;
 }

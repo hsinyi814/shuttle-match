@@ -87,7 +87,17 @@ export function S06MyReservations() {
               label: `我的預約（${reservations.length}）`,
               children:
                 reservations.length === 0 ? (
-                  <PageState loading={false} error={null} empty emptyText="還沒有預約，去找球場吧">
+                  <PageState
+                    loading={false}
+                    error={null}
+                    empty
+                    emptyText="還沒有預約，去找個球場吧"
+                    emptyAction={
+                      <Link to="/">
+                        <Button type="primary">找球場</Button>
+                      </Link>
+                    }
+                  >
                     {null}
                   </PageState>
                 ) : (
@@ -99,7 +109,17 @@ export function S06MyReservations() {
               label: `我的邀約（${invitations.length}）`,
               children:
                 invitations.length === 0 ? (
-                  <PageState loading={false} error={null} empty emptyText="還沒有發起或參加過邀約">
+                  <PageState
+                    loading={false}
+                    error={null}
+                    empty
+                    emptyText="還沒有發起或參加過邀約"
+                    emptyAction={
+                      <Link to="/invitations">
+                        <Button>看看大家的邀約</Button>
+                      </Link>
+                    }
+                  >
                     {null}
                   </PageState>
                 ) : (

@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Input, List, Typography } from 'antd'
+import { EnvironmentOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Input, List, Tag, Typography } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { searchVenues } from '../api/venues'
@@ -89,19 +90,32 @@ export function S03Home() {
         <List
           dataSource={items}
           renderItem={(v) => (
-            <Link to={`/venues/${v.id}`}>
-              <Card size="small" style={{ marginBottom: 12 }}>
-                <Typography.Text strong>{v.name}</Typography.Text>
-                <div>{v.address}</div>
-                <Typography.Text type="secondary">
-                  {typeof v.distance_km === 'number' && `${v.distance_km} 公里 · `}
+            <Link to={`/venues/${v.id}`} style={{ display: 'block' }}>
+              <Card size="small" hoverable style={{ marginBottom: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <Typography.Text strong style={{ fontSize: 16 }}>
+                      {v.name}
+                    </Typography.Text>
+                    <div>
+                      <Typography.Text type="secondary">
+                        <EnvironmentOutlined /> {v.address}
+                      </Typography.Text>
+                    </div>
+                    {typeof v.distance_km === 'number' && <Tag style={{ marginTop: 6 }}>{v.distance_km} 公里</Tag>}
+                  </div>
                   {/* 沒有開放時段時是 null；真後端曾經整個欄位不回（undefined），一律不顯示 */}
                   {typeof v.min_price === 'number' && (
-                    <>
-                      最低 <Money value={v.min_price} />
-                    </>
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          最低
+                        </Typography.Text>
+                      </div>
+                      <Money value={v.min_price} strong />
+                    </div>
                   )}
-                </Typography.Text>
+                </div>
               </Card>
             </Link>
           )}

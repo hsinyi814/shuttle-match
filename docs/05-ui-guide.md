@@ -11,8 +11,8 @@
 | 時間戳（結算時間等） | `formatDateTime(iso)`，來自 `utils/format.ts` | 11/20 17:00 |
 | 畫面標題 | `<PageTitle code="S-04" title="…" />` | 開發時標題旁顯示畫面編號，正式 build 與 demo 不顯示 |
 | 預約卡片 | `<ReservationCard reservation actions />` | S-06、S-14 共用 |
-| 邀約卡片 | `<InvitationCard invitation />` | S-08、S-09 共用 |
-| 載入中、錯誤、空清單 | `<PageState loading error empty>` | 畫面不可空白 |
+| 邀約卡片 | `<InvitationCard invitation />` | S-08、S-09 共用；含人數進度條（綠色，只剩 1 到 2 位變橘色，額滿變灰色） |
+| 載入中、錯誤、空清單 | `<PageState loading error empty emptyText emptyAction>` | 畫面不可空白；空清單用輕鬆的一句話，`emptyAction` 放「下一步」按鈕（例如「找球場」） |
 | 危險操作 | `<ConfirmButton confirmTitle onConfirm>` | 取消預約、取消邀約 |
 | 狀態文字（有效、已取消…） | `utils/format.ts` 裡的 `*_STATUS_LABEL` | 不要直接顯示 `active` |
 
