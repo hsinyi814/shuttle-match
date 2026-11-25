@@ -94,7 +94,7 @@ export function S04VenueDetail() {
               )}
               <Space wrap style={{ marginTop: 4 }}>
                 {venue.courts.map((c) => (
-                  <Tag key={c.id} color={c.status === 'active' ? 'success' : 'default'}>
+                  <Tag key={c.id} color={c.status === 'active' ? 'green' : 'default'}>
                     場地 {c.court_no}
                     {c.floor_type ? `・${c.floor_type}` : ''}
                     {c.status === 'closed' ? '（停用）' : ''}
