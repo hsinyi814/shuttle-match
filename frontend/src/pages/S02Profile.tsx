@@ -1,10 +1,11 @@
-import { Alert, Button, Card, Descriptions, Form, Input, Radio, Space, Typography, message } from 'antd'
+import { Alert, Button, Card, Descriptions, Form, Input, Space, Typography, message } from 'antd'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getLevels, getMe, updateMe } from '../api/auth'
 import { errorMessage } from '../api/errors'
 import type { Level, User } from '../api/types'
 import { useAuth } from '../auth/useAuth'
+import { LevelCards } from '../components/LevelCards'
 import { PageState } from '../components/PageState'
 import { PageTitle } from '../components/PageTitle'
 
@@ -101,18 +102,7 @@ export function S02Profile() {
                 {levels.length === 0 ? (
                   <Typography.Text type="secondary">系統還沒有設定分級，請聯絡管理員</Typography.Text>
                 ) : (
-                  <Radio.Group style={{ width: '100%' }}>
-                    <Space direction="vertical" style={{ width: '100%' }}>
-                      {levels.map((l) => (
-                        <Radio key={l.id} value={l.id}>
-                          <Space size={8}>
-                            <Typography.Text strong>{l.name}</Typography.Text>
-                            {l.description && <Typography.Text type="secondary">{l.description}</Typography.Text>}
-                          </Space>
-                        </Radio>
-                      ))}
-                    </Space>
-                  </Radio.Group>
+                  <LevelCards levels={levels} />
                 )}
               </Form.Item>
 
