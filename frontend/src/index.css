@@ -1,0 +1,9 @@
+/* 去掉瀏覽器預設的 8px 邊距，頂欄才能貼齊螢幕邊緣 */
+body {
+  margin: 0;
+}
+
+/* 卡片加一層很淡的陰影，其餘外觀由 src/theme.ts 的主題決定 */
+.ant-card {
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+}

@@ -9,7 +9,7 @@
 | 金額 | `<Money value={1200} />` | 1,200 元 |
 | 日期與時段 | `<SlotTime date start_time end_time />` | 11/20（五）19:00–21:00 |
 | 時間戳（結算時間等） | `formatDateTime(iso)`，來自 `utils/format.ts` | 11/20 17:00 |
-| 畫面標題 | `<PageTitle code="S-04" title="…" />` | 標題帶畫面編號 |
+| 畫面標題 | `<PageTitle code="S-04" title="…" />` | 開發時標題旁顯示畫面編號，正式 build 與 demo 不顯示 |
 | 預約卡片 | `<ReservationCard reservation actions />` | S-06、S-14 共用 |
 | 邀約卡片 | `<InvitationCard invitation />` | S-08、S-09 共用 |
 | 載入中、錯誤、空清單 | `<PageState loading error empty>` | 畫面不可空白 |
@@ -17,6 +17,11 @@
 | 狀態文字（有效、已取消…） | `utils/format.ts` 裡的 `*_STATUS_LABEL` | 不要直接顯示 `active` |
 
 時間一律以 Asia/Taipei 顯示。需要的元件還沒有時，先做成共用元件放 `src/components/`，不要寫在單一畫面裡，並在 PR 說明提一下。
+
+### 外觀（主題）
+
+- 主色、圓角、背景、字級都在 `src/theme.ts`，畫面裡不要自己寫顏色（例如 `style={{ color: '#1677ff' }}`），要強調用元件本身的 `type`、`danger`、`Tag` 的語意顏色。
+- 主色是橘色（`#ea580c`）；連結、主要按鈕、選中的分頁、頂欄都會自動跟著主色走。
 
 ## 2. 按鈕
 
