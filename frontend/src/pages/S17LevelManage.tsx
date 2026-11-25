@@ -2,11 +2,12 @@ import { Button, Card, Form, Input, InputNumber, List, Space, Tag, Typography, m
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createLevel, deleteLevel, updateLevel } from '../api/admin'
 import { getLevels } from '../api/auth'
-import { ApiError, errorMessage } from '../api/errors'
+import { errorMessage } from '../api/errors'
 import type { Level } from '../api/types'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { PageState } from '../components/PageState'
 import { PageTitle } from '../components/PageTitle'
+import { fieldErrors } from '../utils/fieldErrors'
 
 interface LevelValues {
   name: string
@@ -14,17 +15,8 @@ interface LevelValues {
   sort_order: number
 }
 
+// VALIDATION_ERROR 的 details.fields 中，屬於分級表單的欄位
 const LEVEL_FIELDS = ['name', 'description', 'sort_order'] as const
-
-// VALIDATION_ERROR 的 details.fields（[{ field, message }]）中，屬於分級表單的欄位
-const fieldErrors = (e: unknown) => {
-  if (!(e instanceof ApiError) || e.code !== 'VALIDATION_ERROR' || !Array.isArray(e.details.fields)) return []
-  return (e.details.fields as { field?: unknown; message?: unknown }[]).flatMap((f) =>
-    LEVEL_FIELDS.includes(f.field as (typeof LEVEL_FIELDS)[number]) && typeof f.message === 'string'
-      ? [{ name: f.field as (typeof LEVEL_FIELDS)[number], errors: [f.message] }]
-      : [],
-  )
-}
 
 // S-17 分級定義：分級清單、新增、編輯與刪除（UC-16）。
 // 名稱或排序重複回 LEVEL_EXISTS；有使用者或邀約單使用時刪除回 LEVEL_IN_USE（docs/04 4.1）。
@@ -103,7 +95,7 @@ export function S17LevelManage() {
       }
       resetForm(await load('refresh'))
     } catch (e) {
-      const fields = fieldErrors(e)
+      const fields = fieldErrors(e, LEVEL_FIELDS)
       if (fields.length > 0) form.setFields(fields)
       else message.error(errorMessage(e))
     } finally {

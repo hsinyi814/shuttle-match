@@ -223,3 +223,7 @@ __marimo__/
 node_modules/
 dist/
 *.tsbuildinfo
+
+# Playwright（E2E 的結果與報告）
+test-results/
+playwright-report/

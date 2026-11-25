@@ -1,11 +1,12 @@
 import { Button, Card, Col, Form, Input, InputNumber, List, Pagination, Row, Select, Space, Tag, Typography, message } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { adjustCredit, listUsers, setUserStatus } from '../api/admin'
-import { ApiError, errorMessage } from '../api/errors'
+import { errorMessage } from '../api/errors'
 import type { Role, User, UserStatus } from '../api/types'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { PageState } from '../components/PageState'
 import { PageTitle } from '../components/PageTitle'
+import { fieldErrors } from '../utils/fieldErrors'
 
 const ROLE_LABEL: Record<Role, string> = { player: '球友', venue_owner: '球場方', admin: '管理員' }
 const STATUS_LABEL: Record<UserStatus, { text: string; color: string }> = {
@@ -14,19 +15,12 @@ const STATUS_LABEL: Record<UserStatus, { text: string; color: string }> = {
   suspended: { text: '已停權', color: 'red' },
 }
 
+// VALIDATION_ERROR 的 details.fields 中，屬於調整信譽表單的欄位
+const ADJUST_FIELDS = ['delta', 'reason'] as const
+
 interface AdjustValues {
   delta: number
   reason: string
-}
-
-// VALIDATION_ERROR 的 details.fields（[{ field, message }]）中，屬於調整信譽表單的欄位
-const fieldErrors = (e: unknown) => {
-  if (!(e instanceof ApiError) || e.code !== 'VALIDATION_ERROR' || !Array.isArray(e.details.fields)) return []
-  return (e.details.fields as { field?: unknown; message?: unknown }[]).flatMap((f) =>
-    (f.field === 'delta' || f.field === 'reason') && typeof f.message === 'string'
-      ? [{ name: f.field as keyof AdjustValues, errors: [f.message] }]
-      : [],
-  )
 }
 
 // S-16 使用者與信譽管理：搜尋使用者、調整信譽（admin_adjust）、停權與解除停權（UC-15、UC-17、BR-14）。
@@ -114,7 +108,7 @@ export function S16UserManage() {
       message.success(`已調整 ${u.nickname} 的信譽，目前 ${updated.credit_score} 分`)
       setAdjustingId(null)
     } catch (e) {
-      const fields = fieldErrors(e)
+      const fields = fieldErrors(e, ADJUST_FIELDS)
       if (fields.length > 0) form.setFields(fields)
       else message.error(errorMessage(e))
     } finally {

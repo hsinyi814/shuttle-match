@@ -8,6 +8,7 @@ import { ConfirmButton } from '../components/ConfirmButton'
 import { Money } from '../components/Money'
 import { PageState } from '../components/PageState'
 import { PageTitle } from '../components/PageTitle'
+import { fieldErrors } from '../utils/fieldErrors'
 import { formatDay, taipeiToday } from '../utils/format'
 
 const SLOT_STATUS: Record<SlotStatus, { label: string; color: string }> = {
@@ -29,14 +30,6 @@ const ownerError = (e: unknown) => (e instanceof ApiError && OWNER_MESSAGES[e.co
 
 // VALIDATION_ERROR 的 details.fields（[{ field, message }]）中，屬於新增表單的欄位
 const NEW_SLOT_FIELDS = ['court_id', 'start_time', 'end_time', 'price'] as const
-const fieldErrors = (e: unknown) => {
-  if (!(e instanceof ApiError) || e.code !== 'VALIDATION_ERROR' || !Array.isArray(e.details.fields)) return []
-  return (e.details.fields as { field?: unknown; message?: unknown }[]).flatMap((f) =>
-    NEW_SLOT_FIELDS.includes(f.field as (typeof NEW_SLOT_FIELDS)[number]) && typeof f.message === 'string'
-      ? [{ name: f.field as (typeof NEW_SLOT_FIELDS)[number], errors: [f.message] }]
-      : [],
-  )
-}
 
 interface NewSlotValues {
   court_id: number
@@ -141,7 +134,7 @@ export function S13SlotManage() {
       message.success('已新增時段')
       form.resetFields(['start_time', 'end_time', 'price'])
     } catch (e) {
-      const fields = fieldErrors(e)
+      const fields = fieldErrors(e, NEW_SLOT_FIELDS)
       // 後端指出是哪一欄錯，就標在那一欄；其他錯誤（或沒有對應欄位的）用提示訊息
       if (fields.length > 0) form.setFields(fields)
       else message.error(ownerError(e))

@@ -32,5 +32,25 @@ docker compose up --build
 
 ```
 cd backend && pip install -r requirements.txt && pytest
-cd frontend && npm install && npm run lint && npm run typecheck
+cd frontend && npm install && npm run lint && npm run typecheck && npm test
 ```
+
+`npm test` 是前端單元測試（Vitest，`src/**/*.test.ts`），不需要後端，CI 也會跑。
+
+## E2E 測試
+
+E2E（Playwright，`frontend/e2e/`）接真後端跑主流程、S-09 的錯誤提示，以及球場方與管理員的操作。只在本機跑，CI 不跑。
+
+```
+docker compose up -d postgres backend
+cd frontend
+npx playwright install chromium   # 第一次才需要；不想下載可以改用本機瀏覽器，見下方
+npm run e2e
+```
+
+- Playwright 會自己用 `VITE_USE_MOCK=false` 在 5174 port 啟動前端，不必先開 `npm run dev`。
+- 球友帳號都在測試裡新註冊，可以重複執行；球場方與管理員用種子帳號 `owner1`、`admin`。
+- 用本機的 Edge 或 Chrome：`E2E_BROWSER_CHANNEL=msedge npm run e2e`（Windows PowerShell 先 `$env:E2E_BROWSER_CHANNEL="msedge"`）。
+- 後端不在 8000 port 時設 `E2E_API_URL`，例如 `E2E_API_URL=http://localhost:9000`。
+- 失敗時會留下截圖與 trace：`npx playwright show-report`。
+- 測試會在資料庫留下預約與邀約。時段不夠用時，用 `docker compose down -v` 重建資料庫（會清掉所有本機資料）。
