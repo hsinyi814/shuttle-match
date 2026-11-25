@@ -40,7 +40,8 @@ export function formatDateTime(iso: string): string {
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    // 用 hourCycle h23（0 到 23 點）；hour12: false 在部分環境會把午夜顯示成 24:00
+    hourCycle: 'h23',
   }).format(new Date(iso))
 }
 
