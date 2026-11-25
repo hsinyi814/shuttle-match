@@ -40,16 +40,26 @@ export function AppLayout() {
       <Layout.Header
         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 16px' }}
       >
-        <Typography.Text style={{ color: '#fff' }}>🏸 {user.nickname}</Typography.Text>
-        <Button
-          size="small"
-          onClick={() => {
-            logout()
-            navigate('/login')
-          }}
-        >
-          登出
-        </Button>
+        <Typography.Text strong style={{ color: '#fff', fontSize: 18 }}>
+          揪拍
+        </Typography.Text>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <Typography.Text
+            ellipsis
+            style={{ color: '#fff', maxWidth: 140 }}
+          >
+            {user.nickname}
+          </Typography.Text>
+          <Button
+            size="small"
+            onClick={() => {
+              logout()
+              navigate('/login')
+            }}
+          >
+            登出
+          </Button>
+        </div>
       </Layout.Header>
       <Layout.Content style={{ padding: 16, paddingBottom: 72, width: '100%', maxWidth: 720, margin: '0 auto' }}>
         <Outlet />

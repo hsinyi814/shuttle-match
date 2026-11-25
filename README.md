@@ -1,4 +1,6 @@
-# 羽球零打預約平台
+# 揪拍 Shuttle Shuttle
+
+羽球零打預約平台：找球場、揪球友、一起打球。（程式碼與 GitHub repo 沿用代號 `badminton-matching`。）
 
 規格見 [docs/](docs/)，開發規則見 [CLAUDE.md](CLAUDE.md)。
 

@@ -1,4 +1,4 @@
-# Copilot 指示：羽球零打預約平台
+# Copilot 指示：揪拍 Shuttle Shuttle
 
 這是 monorepo：`backend`（FastAPI、SQLAlchemy、Alembic、PostgreSQL）、`frontend`（React、Vite、TypeScript、Ant Design）、`docs`。
 規格都在 `docs/`：01 總計畫、02 需求規格與畫面清單、03 資料庫與規則、04 API 規格。
