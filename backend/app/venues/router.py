@@ -16,7 +16,8 @@ router = APIRouter(tags=["venues"])
 owner = require_roles("venue_owner")
 
 
-@router.get("/venues", response_model=Page[VenueListItem], response_model_exclude_none=True)
+# exclude_unset：distance_km 只在帶 lat、lng 時放進回應；min_price 沒有開放時段時仍輸出 null
+@router.get("/venues", response_model=Page[VenueListItem], response_model_exclude_unset=True)
 def search_venues(
     q: str | None = Query(None, max_length=50),
     lat: float | None = Query(None, ge=-90, le=90),

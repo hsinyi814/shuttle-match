@@ -183,11 +183,13 @@ def test_search_keyword_and_distance(api, db):
     assert [v["id"] for v in body["items"]] == [near.id, far.id]
     assert body["items"][0]["distance_km"] < 1 < body["items"][1]["distance_km"]
     assert body["items"][0]["min_price"] == 300
+    assert body["items"][1]["min_price"] is None  # 沒有開放時段：欄位仍在，值為 null
     assert (body["page"], body["page_size"], body["total"]) == (1, 20, 2)
 
     body = c.get(f"{API}/venues", params={"q": "信義"}).json()
     assert [v["name"] for v in body["items"]] == ["遠的羽球館"]
     assert "distance_km" not in body["items"][0]
+    assert "min_price" in body["items"][0] and body["items"][0]["min_price"] is None
 
     body = c.get(f"{API}/venues", params={"page": 2, "page_size": 1}).json()
     assert [v["id"] for v in body["items"]] == [near.id] and body["total"] == 2

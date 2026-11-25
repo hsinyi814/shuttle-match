@@ -148,7 +148,7 @@ POST /auth/login 回應 200：
 
 ### 5.2 搜尋球場
 
-GET /venues?lat=24.9676&lng=121.1945&q=示範 回應 200，distance_km 只在帶 lat 與 lng 時出現：
+GET /venues?lat=24.9676&lng=121.1945&q=示範 回應 200，distance_km 只在帶 lat 與 lng 時出現；min_price 是開放時段的最低價，球場沒有開放時段時為 null：
 
 ```json
 {
