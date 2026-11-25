@@ -11,7 +11,7 @@ import {
   UsergroupAddOutlined,
 } from '@ant-design/icons'
 import { Button, Layout, Typography } from 'antd'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import type { Role } from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import { BottomNav, type NavItem } from '../components/BottomNav'
@@ -40,7 +40,8 @@ export function AppLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  if (!user) return null
+  // 沒登入就導到登入頁。不能回傳空白：RequireAuth 在這一層底下，空白會讓它根本沒機會執行，使用者只會看到白畫面
+  if (!user) return <Navigate to="/login" replace state={{ from: pathname }} />
 
   const items = MENU[user.role]
   // 最長前綴比對，讓 /invitations/12 也會亮起「零打邀約」

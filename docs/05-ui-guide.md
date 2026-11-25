@@ -9,7 +9,7 @@
 | 金額 | `<Money value={1200} />` | 1,200 元 |
 | 日期與時段 | `<SlotTime date start_time end_time />` | 11/20（五）19:00–21:00 |
 | 時間戳（結算時間等） | `formatDateTime(iso)`，來自 `utils/format.ts` | 11/20 17:00 |
-| 畫面標題 | `<PageTitle code="S-04" title="…" />` | 開發時標題旁顯示畫面編號，正式 build 與 demo 不顯示 |
+| 畫面標題 | `<PageTitle code="S-04" title="…" />` | 預設不顯示畫面編號；要對照 docs/02 時，在 `frontend/.env` 設 `VITE_SHOW_SCREEN_CODE=true`（參考 `.env.example`），demo 不要開 |
 | 預約卡片 | `<ReservationCard reservation actions />` | S-06、S-14 共用 |
 | 分級選擇 | `<LevelCards levels value onChange />`（放在 `Form.Item` 裡） | 每一級是一張可以整張點的卡片，選中的有橘色邊框與打勾；S-02 使用 |
 | 邀約卡片 | `<InvitationCard invitation />` | S-08、S-09 共用；含人數進度條（綠色，只剩 1 到 2 位變橘色，額滿變灰色） |

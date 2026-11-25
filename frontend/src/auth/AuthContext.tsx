@@ -20,10 +20,20 @@ const USER_KEY = 'session_user'
 
 export const AuthContext = createContext<AuthState | null>(null)
 
+const ROLES: Role[] = ['player', 'venue_owner', 'admin']
+
+// 瀏覽器裡留下的資料不一定可信（舊版、手動改過），格式不對就當作沒登入，不要讓畫面因此當掉
+function isSessionUser(v: unknown): v is SessionUser {
+  const u = v as Partial<SessionUser> | null
+  return !!u && typeof u.id === 'number' && typeof u.nickname === 'string' && ROLES.includes(u.role as Role)
+}
+
 function loadUser(): SessionUser | null {
   try {
     const raw = localStorage.getItem(USER_KEY)
-    return raw && localStorage.getItem(TOKEN_KEY) ? (JSON.parse(raw) as SessionUser) : null
+    if (!raw || !localStorage.getItem(TOKEN_KEY)) return null
+    const parsed: unknown = JSON.parse(raw)
+    return isSessionUser(parsed) ? parsed : null
   } catch {
     return null
   }

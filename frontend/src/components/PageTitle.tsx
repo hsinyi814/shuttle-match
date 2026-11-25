@@ -12,8 +12,8 @@ export function PageTitle({ title, code, extra }: Props) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
       <Typography.Title level={4} style={{ margin: 0 }}>
-        {/* 畫面編號只在開發時顯示，方便對照 docs/02；正式 build 與 demo 不會出現 */}
-        {import.meta.env.DEV && code && <Tag>{code}</Tag>}
+        {/* 畫面編號預設不顯示；要對照 docs/02 時，設 VITE_SHOW_SCREEN_CODE=true（見 frontend/.env.example） */}
+        {import.meta.env.VITE_SHOW_SCREEN_CODE === 'true' && code && <Tag>{code}</Tag>}
         {title}
       </Typography.Title>
       {extra}
