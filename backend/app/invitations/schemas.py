@@ -98,6 +98,12 @@ class ParticipantPayIn(BaseModel):
     pay_status: Literal["unpaid", "paid"]
 
 
+class ParticipantPayOut(BaseModel):
+    invitation_id: int
+    user_id: int
+    pay_status: Literal["unpaid", "paid"]
+
+
 class SettleOut(BaseModel):
     id: int
     status: Literal["locked"]

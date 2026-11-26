@@ -2614,7 +2614,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantPayOut"
+                }
               }
             }
           },
@@ -3548,6 +3550,33 @@
           "pay_status"
         ],
         "title": "ParticipantPayIn"
+      },
+      "ParticipantPayOut": {
+        "properties": {
+          "invitation_id": {
+            "type": "integer",
+            "title": "Invitation Id"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "pay_status": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "paid"
+            ],
+            "title": "Pay Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invitation_id",
+          "user_id",
+          "pay_status"
+        ],
+        "title": "ParticipantPayOut"
       },
       "PayStatusIn": {
         "properties": {

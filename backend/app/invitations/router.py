@@ -9,7 +9,7 @@ from app.deps import CurrentUser, require_roles
 from app.invitations import service
 from app.invitations.schemas import (
     AttendanceIn, AttendanceOut, InvitationCreate, InvitationDetail, InvitationSummary,
-    JoinOut, ParticipantPayIn, SettleOut,
+    JoinOut, ParticipantPayIn, ParticipantPayOut, SettleOut,
 )
 from app.schemas_common import Page
 
@@ -104,7 +104,7 @@ def confirm_attendance(
     return service.confirm_attendance(db, user, invitation_id, body, now)
 
 
-@router.patch("/invitations/{invitation_id}/participants/{user_id}/pay-status")
+@router.patch("/invitations/{invitation_id}/participants/{user_id}/pay-status", response_model=ParticipantPayOut)
 def set_participant_pay_status(
     invitation_id: int,
     user_id: int,
