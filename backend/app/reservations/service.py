@@ -88,8 +88,9 @@ def _out(db: Session, reservations: list[Reservation]) -> list[dict]:
     return result
 
 
-def _summary(db: Session, reservation: Reservation) -> dict:
-    info = _slot_info(db, reservation)
+def _summary(db: Session, reservation: Reservation, info: dict | None = None) -> dict:
+    if info is None:
+        info = _slot_info(db, reservation)
     return {
         "id": reservation.id,
         "user_id": reservation.user_id,
@@ -269,3 +270,17 @@ def lock_active_for_host(db: Session, host_id: int, reservation_id: int) -> dict
 def get_reservation_summary(db: Session, reservation_id: int) -> dict:
     """預約摘要，不鎖；不存在丟 NOT_FOUND。"""
     return _summary(db, _get(db, reservation_id))
+
+
+def get_reservation_summaries(db: Session, reservation_ids: list[int]) -> dict[int, dict]:
+    """批次版的 get_reservation_summary，不鎖；給邀約列表與我的邀約用。
+
+    回傳 {reservation_id: 摘要}，每筆格式與 get_reservation_summary 相同；查不到的 id 不放進結果、不丟錯。
+    不論幾筆都只查兩次：預約一次、時段資訊一次（venues.get_slot_infos）。
+    期末壓測 GET /invitations 逐筆呼叫超過 500 ms，依決議 21 新增，見任務 8 報告（docs/06-stress-test.md）。
+    """
+    if not reservation_ids:
+        return {}
+    reservations = db.scalars(select(Reservation).where(Reservation.id.in_(set(reservation_ids)))).all()
+    infos = venues_service.get_slot_infos(db, [r.slot_id for r in reservations])
+    return {r.id: _summary(db, r, infos[r.slot_id]) for r in reservations}

@@ -5,9 +5,11 @@
 - penalties.ensure_can_book(db, user_id)
 - reservations.lock_active_for_host(db, host_id, reservation_id)
 - reservations.get_reservation_summary(db, reservation_id)
+- reservations.get_reservation_summaries(db, reservation_ids)（批次版，列表與我的邀約用）
 - venues.get_venue_locations(db, venue_ids)（ADR-09；決議 20）
 - penalties.apply_penalty(db, user_id, type_, points, *, invitation_id=None, reservation_id=None) -> dict | None（決議 19）
-列表與我的邀約逐筆呼叫 get_reservation_summary，不用批次版（決議 21）。
+列表與我的邀約原本逐筆呼叫 get_reservation_summary（決議 21）；期末壓測超過 500 ms，改呼叫批次版
+get_reservation_summaries，見任務 8 報告（docs/06-stress-test.md）。
 """
 import itertools
 from datetime import datetime, timedelta, timezone
@@ -53,6 +55,7 @@ def member3_calls(monkeypatch):
         (penalties_service, "apply_penalty"),
         (reservations_service, "lock_active_for_host"),
         (reservations_service, "get_reservation_summary"),
+        (reservations_service, "get_reservation_summaries"),
         (venues_service, "get_venue_locations"),
     ]:
         monkeypatch.setattr(module, name, spy(name, getattr(module, name)))
