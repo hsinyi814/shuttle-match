@@ -292,20 +292,12 @@ def _distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 
 def _reservation_summaries(db: Session, reservation_ids: list[int]) -> dict[int, dict]:
-    """逐筆呼叫 reservations.get_reservation_summary（決議 21，不用批次版）。
+    """呼叫批次版 reservations.get_reservation_summaries，不論幾筆都是固定的查詢數。
 
-    回傳 {reservation_id: 預約資訊}；查不到的（NOT_FOUND）不放進結果、不丟錯，其他錯誤照常往外丟。
-    呼叫次數等於候選邀約單數；期末壓測會把 GET /invitations 納入，超過 500 ms 再改批次版。
+    回傳 {reservation_id: 預約資訊}；查不到的不放進結果。
+    原本逐筆呼叫 get_reservation_summary（決議 21）；期末壓測超過 500 ms，改呼叫批次版，見任務 8 報告（docs/06-stress-test.md）。
     """
-    reservations_service = _reservations()
-    infos: dict[int, dict] = {}
-    for rid in reservation_ids:
-        try:
-            infos[rid] = reservations_service.get_reservation_summary(db, rid)
-        except AppError as exc:
-            if exc.code != "NOT_FOUND":
-                raise
-    return infos
+    return _reservations().get_reservation_summaries(db, reservation_ids)
 
 
 def _page(items: list, page: int, page_size: int, build) -> dict:
@@ -324,7 +316,7 @@ def list_invitations(
 ) -> dict:
     """預設只回開放中且未過 settle_at 的（決議 2）。
 
-    日期、球場座標都在別的模組，所以先從自己的表取出開放中的單，再逐筆向 reservations 取預約摘要（決議 21）、
+    日期、球場座標都在別的模組，所以先從自己的表取出開放中的單，再一次向 reservations 取預約摘要（批次版，見任務 8 報告）、
     一次向 venues 取座標（決議 20），
     在程式裡篩選、排序、分頁。帶 lat、lng 依距離由近到遠；沒帶依開打時間由早到晚。
     """

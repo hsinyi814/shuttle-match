@@ -227,3 +227,6 @@ dist/
 # Playwright（E2E 的結果與報告）
 test-results/
 playwright-report/
+
+# 壓力測試的執行輸出（backend/stress/README.md）
+backend/stress/results/

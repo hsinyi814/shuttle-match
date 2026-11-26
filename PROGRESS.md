@@ -44,7 +44,7 @@
 | ✅ 已完成 | ~~`feat/penalties-apply`~~（#42） | 扣分：`insert ... on conflict do nothing`，只在真的插入時扣分 | BR-11；docs/03 第 4 章 | 同一事件重複呼叫只扣一次（測試）；另提供 `list_penalties(db, user_id)`（由舊到新，決議 23，`feat/penalties-list-order`）給成員 4 的 `GET /me/credit` 呼叫 | 1 |
 | ✅ 已完成 | ~~`feat/reservations-owner`~~（併入 #44） | 球場方預約清單 `GET /venue-owner/reservations`（venue_id、date、status、分頁）、付款狀態 `PATCH /reservations/{id}/pay-status`、確認預約者到場 `PATCH /reservations/{id}/attendance`（未到則扣 host_no_show） | UC-08、12；docs/04 4.3 | 非該球場的球場方一律回 `FORBIDDEN`；重複確認不重複扣分 | 3、5 |
 | ✅ 已完成 | ~~`feat/settle-scheduler`~~（#45；`feat/reservations-direct-invitations` 拿掉 getattr 退路） | APScheduler 每分鐘結算到期邀約單（期末） | UC-13；ADR-04 | 重複執行不出錯（接成員 4 #31 的 settle_due 測過） | 成員 4 的結算邏輯（#31 已合併） |
-| 8 | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍） | NFR-01、03 | 測試報告可用；壓力測試納入邀約列表 `GET /invitations`（決議 21 改成逐筆呼叫 `get_reservation_summary`，超過 500 ms 再做批次版） | 3、成員 4 的報名 |
+| 🟨 8 待審（PR #81） | `feat/test-concurrency` | 壓力與併發測試（期末，不可砍）：Locust 情境、壓測資料、壓測後資料一致性檢查（`backend/stress/`），報告 [docs/06-stress-test.md](docs/06-stress-test.md) | NFR-01、03 | 50 人 5 分鐘：全部請求 p95 3600 → 81 ms、`GET /invitations` p95 4900 → 160 ms，失敗 0；一致性檢查 8 項全為 0。`GET /invitations` 逐筆呼叫超過 500 ms，依決議 21 改呼叫批次版 `get_reservation_summaries`（成員 4 同意） | 3、成員 4 的報名 |
 
 ### 成員 4（後端）
 
@@ -54,7 +54,7 @@
 | ✅ 1 已合併（PR #13） | `feat/auth-jwt` | JWT 與密碼雜湊，取代 `deps.py` 的假使用者；處理停權與待審核；登入 `POST /auth/login`（pending、suspended 不能登入） | NFR-02；BR-13、14；UC-01 | 沒帶 token 回 401；停權與 pending 帳號回對應錯誤碼（每次請求重讀使用者）；`X-Mock-Role` 移除。docs PR #12 已合併；成員 3 的 migration（PR #41）已合併，已用 migration 建表跑過全部測試，轉正式 PR | 成員 3 的 1（已合併） |
 | ✅ 2 已合併（PR #21） | `feat/auth-register-login` | 註冊、個人資料與分級：`POST /auth/register`、`GET /levels`、`GET·PUT /me`（登入已移到 1） | UC-01、02；docs/04 5.1 | 球場方註冊為 pending；`GET·PUT /me` 有測試。PR base 是 `feat/auth-jwt`，1 合併後改成 main；請依序合併 #13 → #21 → #22 | 1 |
 | ✅ 3 已合併（PR #29） | `feat/invitations-create-join` | 發起邀約 `POST /invitations`（自動建立發起人的參加紀錄）、報名 `POST /invitations/{id}/join` | UC-06、07；BR-03、04、05、07 | 每人金額進位有測試；分級不符、額滿、重複報名各回對應錯誤碼；併發報名不超過上限 | 2、成員 3 的 3（都已合併）。PR base 改成 main；請依序合併 #29 → #30 → #31 → #39 → #40 |
-| ✅ 3b 已合併（PR #39） | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06），查看者是發起人時另外附 `user_id`、`attend_status`、`pay_status`（PR #50，S-10 用）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2。PR base 是 `feat/invitations-settle`；座標依 ADR-09（docs PR #37）呼叫 `venues.get_venue_locations`（決議 20）；預約摘要逐筆呼叫 `get_reservation_summary`（決議 21） |
+| ✅ 3b 已合併（PR #39） | `feat/invitations-list-detail` | `GET /invitations`（date、level_id、lat、lng、分頁；預設只回開放報名的；帶 lat、lng 依距離排序）、`GET /invitations/{id}`（含參加者與 `my_status`）、`GET /me/invitations`（我發起的與我參加的） | UC-07；docs/04 4.4、5.4、5.5 | 篩選、分頁、排序有測試；參加者只回暱稱與分級（NFR-06），查看者是發起人時另外附 `user_id`、`attend_status`、`pay_status`（PR #50，S-10 用）；`current_count`、`per_person_fee` 正確；距離排序透過 `venues.service` 取得座標，不直接查 venues 資料表；S-08、S-09 靠這支，期中必做 | 3、成員 3 的 2。PR base 是 `feat/invitations-settle`；座標依 ADR-09（docs PR #37）呼叫 `venues.get_venue_locations`（決議 20）；預約摘要逐筆呼叫 `get_reservation_summary`（決議 21）；期末壓測超過 500 ms，改呼叫批次版 `get_reservation_summaries`（任務 8） |
 | ✅ 4 已合併（PR #30） | `feat/invitations-leave-cancel` | 退出 `DELETE /invitations/{id}/join`、取消邀約單 `POST /invitations/{id}/cancel` | UC-07；BR-06、08 | 發起人不能退出；鎖定後不能退出或取消 | 3。PR base 是 `feat/invitations-create-join`；請依序合併 #29 → #30 → #31 |
 | ✅ 5 已合併（PR #31） | `feat/invitations-settle` | 結算邏輯與管理員手動觸發 `POST /admin/invitations/{id}/settle` | UC-13；BR-06 | 寫入鎖定人數；重複執行不出錯 | 3、4。PR base 是 `feat/invitations-leave-cancel`；成員 3 的 7（排程，已合併）呼叫 `settle_due(db, now)`；請依序合併 #29 → #30 → #31 |
 | ✅ 6 已合併（PR #40） | `feat/invitations-attendance` | 發起人確認出席 `POST /invitations/{id}/attendance`、未到者扣分；更新參加者付款狀態 `PATCH /invitations/{id}/participants/{user_id}/pay-status`（期末） | UC-08；BR-09、11 | 重複送出不重複扣分；`marks` 必須涵蓋所有非發起人參加者 | 5、成員 3 的 5。PR base 是 `feat/invitations-list-detail`；成員 3 的 `apply_penalty` 合併後轉正式 PR |
@@ -169,7 +169,7 @@
 | 狀態 | 項目 |
 |---|---|
 | ✅ | 文件 A 到 D 初稿（11/8 到 11/13） |
-| ⬜ | 測試計畫、測試報告、壓力與併發測試（期末，不可砍） |
+| 🟨 | 測試計畫、測試報告、壓力與併發測試（期末，不可砍）：壓力與併發測試報告 docs/06 待審（PR #81），測試計畫（文件 E）未完成 |
 | ✅ | 後端整合測試 `backend/tests/test_integration.py`：預約→發起→報名→結算→出席→信譽→管理員調整的完整流程，與取消預約連動已鎖定、已完成的邀約單（成員 4，`test/integration`，已合併 #60） |
 | 🟨 | 文件 G（AI 使用記錄）：從現在每天記錄 |
 

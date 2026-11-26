@@ -302,52 +302,104 @@ def test_my_invitations_player_only(client, role):
     assert client.get(f"{API}/me/invitations", headers=headers(role)).status_code == 403
 
 
-# ---- 逐筆取預約摘要（決議 21） ----
+# ---- 批次取預約摘要（原決議 21 逐筆；期末壓測超過 500 ms 改批次版，見任務 8 報告） ----
 
 def _reservation_id(db, inv_id):
     return db.scalar(text("SELECT reservation_id FROM invitations WHERE id = :id"), {"id": inv_id})
 
 
-def test_list_calls_summary_once_per_candidate(client, make_invitation, member3_calls):
+def test_list_and_mine_call_batch_summary_once(client, db, make_invitation, member3_calls):
     invs = [make_invitation(start=_day(2 + i)) for i in range(3)]
-    member3_calls.clear()
-    assert _ids(_list(client)) == [x["id"] for x in invs]
-    summary_calls = [args for name, args in member3_calls if name == "get_reservation_summary"]
-    # 每張候選單取一次摘要（另外 _summary 組回應時不再取），不呼叫批次版
-    assert len(summary_calls) == 3
-    assert all(len(args) == 1 and isinstance(args[0], int) for args in summary_calls)
+    rids = sorted(_reservation_id(db, x["id"]) for x in invs)
+    for path in (INV, f"{API}/me/invitations"):
+        member3_calls.clear()
+        assert sorted(_ids(client.get(path, headers=headers()))) == sorted(x["id"] for x in invs)
+        batch_calls = [args for name, args in member3_calls if name == "get_reservation_summaries"]
+        # 所有候選單一次取完（_summary 組回應時不再取），不再逐筆呼叫
+        assert len(batch_calls) == 1 and sorted(batch_calls[0][0]) == rids, path
+        assert not [name for name, _ in member3_calls if name == "get_reservation_summary"], path
 
 
 def test_list_and_mine_skip_missing_reservation(client, db, make_invitation, monkeypatch):
-    from app.errors import AppError
     from app.reservations import service as reservations_service
 
     keep = make_invitation(start=_day(2))
     gone = make_invitation(start=_day(3))
     gone_rid = _reservation_id(db, gone["id"])
-    real = reservations_service.get_reservation_summary
+    real = reservations_service.get_reservation_summaries
 
-    def summary(db_, rid):
-        if rid == gone_rid:
-            raise AppError("NOT_FOUND")
-        return real(db_, rid)
+    def summaries(db_, rids):  # 批次版查不到的 id 不放進結果
+        return {rid: res for rid, res in real(db_, rids).items() if rid != gone_rid}
 
-    monkeypatch.setattr(reservations_service, "get_reservation_summary", summary)
+    monkeypatch.setattr(reservations_service, "get_reservation_summaries", summaries)
     assert _ids(_list(client)) == [keep["id"]]
     assert _ids(client.get(f"{API}/me/invitations", headers=headers())) == [keep["id"]]
 
 
-def test_list_does_not_swallow_other_errors(client, make_invitation, monkeypatch):
+def test_list_does_not_swallow_errors(client, make_invitation, monkeypatch):
     from app.errors import AppError
     from app.reservations import service as reservations_service
 
     make_invitation()
 
-    def broken(db_, rid):
+    def broken(db_, rids):
         raise AppError("FORBIDDEN")
 
-    monkeypatch.setattr(reservations_service, "get_reservation_summary", broken)
+    monkeypatch.setattr(reservations_service, "get_reservation_summaries", broken)
     assert _list(client).json()["code"] == "FORBIDDEN"
+
+
+def test_list_and_mine_same_as_one_by_one(client, make_invitation, world, monkeypatch):
+    """改成批次版後回應完全不變：和逐筆呼叫 get_reservation_summary 的回應逐字相同（排序、分頁、篩選、距離、人數與費用）。"""
+    from app.errors import AppError
+    from app.reservations import service as reservations_service
+
+    taipei = world.venue("台北館", 25.0330, 121.5654)
+    kaohsiung = world.venue("高雄館", 22.6273, 120.3014)
+    cat = world.player("cat", level_id=4)
+    made = [
+        make_invitation(start=_day(3, 9), fee=1000),
+        make_invitation(start=_day(3, 19), court_id=taipei, min_level_id=1, max_level_id=2),
+        make_invitation(start=_day(4), court_id=kaohsiung, max_players=4, fee=900),
+        make_invitation(host_id=9, start=_day(5), court_id=taipei, min_level_id=2, max_level_id=5),
+        make_invitation(start=_day(6, 10), fee=1500),
+    ]
+    _join(client, made[0]["id"], 9)
+    _join(client, made[0]["id"], cat)
+    _join(client, made[2]["id"], cat)
+    _join(client, made[3]["id"], 7)
+
+    day3 = _day(3).date().isoformat()
+    queries = [
+        {}, {"page_size": 2}, {"page": 2, "page_size": 2}, {"page": 9},
+        {"date": day3}, {"level_id": 2}, {"level_id": 4}, {"date": day3, "level_id": 2},
+        {"lat": 25.0478, "lng": 121.5170}, {"lat": 22.6, "lng": 120.3, "page": 2, "page_size": 2},
+        {"lat": 24.96, "lng": 121.19, "date": day3, "level_id": 2},
+    ]
+
+    def responses():
+        listed = [_list(client, **q).json() for q in queries]
+        mine = [client.get(f"{API}/me/invitations", params=q, headers=bearer(uid)).json()
+                for uid in (7, 9, cat) for q in ({}, {"page": 2, "page_size": 2})]
+        return listed, mine
+
+    batch = responses()
+    assert batch[0][0]["total"] == 5  # 確認資料真的有建起來
+
+    single = reservations_service.get_reservation_summary
+
+    def one_by_one(db_, rids):
+        infos = {}
+        for rid in rids:
+            try:
+                infos[rid] = single(db_, rid)
+            except AppError as exc:
+                if exc.code != "NOT_FOUND":
+                    raise
+        return infos
+
+    monkeypatch.setattr(reservations_service, "get_reservation_summaries", one_by_one)
+    assert responses() == batch
 
 
 # ---- 發起人看得到參加者的 user_id、出席與付款狀態（PR #50；docs/04 5.5；S-10） ----

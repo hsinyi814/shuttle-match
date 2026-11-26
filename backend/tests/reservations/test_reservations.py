@@ -356,3 +356,49 @@ def test_lock_active_for_host_and_summary(db, w):
     with pytest.raises(AppError) as exc:
         service.get_reservation_summary(db, 999999)
     assert exc.value.code == "NOT_FOUND"
+
+
+def _many_reservations(db, w):
+    """兩間球場、不同日期與價格、含一筆已取消的預約，回傳預約 id 清單。"""
+    other_venue = make_venue(db, w.owner, name="第二球館", latitude=25.0, longitude=121.2)
+    other_court = make_court(db, other_venue, court_no="B2")
+    return [
+        make_reservation(db, w.ann, w.slot).id,
+        make_reservation(db, w.bob, make_slot(db, w.court, start=time(9, 0), end=time(11, 0), price=600)).id,
+        make_reservation(db, w.ann, make_slot(db, other_court, day=today_taipei() + timedelta(days=3))).id,
+        make_reservation(db, w.bob, make_slot(db, other_court, start=time(13, 0), end=time(15, 0)),
+                         status="cancelled").id,
+    ]
+
+
+def test_reservation_summaries_match_one_by_one(db, w):
+    """批次版和逐筆呼叫 get_reservation_summary 的結果完全一樣；查不到的 id 不放進結果，重複的 id 只回一筆。"""
+    ids = _many_reservations(db, w)
+    expected = {rid: service.get_reservation_summary(db, rid) for rid in ids}
+    db.expire_all()
+    assert service.get_reservation_summaries(db, ids + [999999, ids[0]]) == expected
+    assert service.get_reservation_summaries(db, [999999]) == {}
+    assert service.get_reservation_summaries(db, []) == {}
+
+
+def test_reservation_summaries_fixed_query_count(db, w):
+    """不論幾筆都只查兩次（預約一次、時段資訊一次），不會隨邀約單變多而變慢（任務 8 壓測）。"""
+    from sqlalchemy import event
+
+    ids = _many_reservations(db, w)
+    engine = db.get_bind()
+    counts = []
+    for batch in (ids[:1], ids):
+        statements = []
+
+        def count(*_args, statements=statements):
+            statements.append(1)
+
+        db.expire_all()
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            service.get_reservation_summaries(db, batch)
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        counts.append(len(statements))
+    assert counts == [2, 2]
