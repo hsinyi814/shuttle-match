@@ -1,6 +1,6 @@
 import { Card, Progress, Space, Tag, Typography, theme } from 'antd'
 import type { InvitationSummary } from '../api/types'
-import { INVITATION_STATUS_LABEL } from '../utils/format'
+import { INVITATION_DISPLAY_LABEL, invitationDisplayStatus } from '../utils/format'
 import { Money } from './Money'
 import { SlotTime } from './SlotTime'
 
@@ -8,20 +8,23 @@ import { SlotTime } from './SlotTime'
 export function InvitationCard({ invitation: v }: { invitation: InvitationSummary }) {
   const { token } = theme.useToken()
 
-  const open = v.status === 'open'
+  // 標題旁的標籤：開放報名（綠）、已額滿（橘）、其餘（已結算、已完成、已取消）灰色
+  const display = invitationDisplayStatus(v)
+  const tagColor = display === 'open' ? 'green' : display === 'full' ? 'orange' : 'default'
+
+  const open = display === 'open' // 還有名額、可以報名
   const remaining = v.max_players - v.current_count
-  const full = remaining <= 0
-  const almostFull = !full && remaining <= 2
-  // 開放中：綠色；只剩 1 到 2 位：橘色提醒；已額滿或不是開放中：灰色
-  const barColor = !open || full ? token.colorTextQuaternary : almostFull ? token.colorPrimary : token.colorSuccess
-  const hint = full ? '已額滿' : almostFull ? `只剩 ${remaining} 位` : `還缺 ${remaining} 人`
+  const almostFull = open && remaining <= 2
+  // 還有名額：綠色；只剩 1 到 2 位：橘色提醒；額滿或不是開放中：灰色
+  const barColor = !open ? token.colorTextQuaternary : almostFull ? token.colorPrimary : token.colorSuccess
+  const hint = almostFull ? `只剩 ${remaining} 位` : `還缺 ${remaining} 人`
 
   return (
     <Card size="small" style={{ marginBottom: 12 }}>
       <Space direction="vertical" size={4} style={{ width: '100%' }}>
         <Space>
           <Typography.Text strong>{v.title}</Typography.Text>
-          <Tag color={v.status === 'open' ? 'green' : 'default'}>{INVITATION_STATUS_LABEL[v.status]}</Tag>
+          <Tag color={tagColor}>{INVITATION_DISPLAY_LABEL[display]}</Tag>
         </Space>
         <Typography.Text type="secondary">
           {v.venue.name}・場地 {v.court_no}
@@ -34,7 +37,10 @@ export function InvitationCard({ invitation: v }: { invitation: InvitationSummar
                 {v.current_count}/{v.max_players} 人
               </Typography.Text>
               {open && (
-                <Typography.Text style={{ fontSize: 12, color: almostFull ? token.colorPrimary : undefined }} type={almostFull ? undefined : 'secondary'}>
+                <Typography.Text
+                  style={{ fontSize: 12, color: almostFull ? token.colorPrimary : undefined }}
+                  type={almostFull ? undefined : 'secondary'}
+                >
                   {hint}
                 </Typography.Text>
               )}

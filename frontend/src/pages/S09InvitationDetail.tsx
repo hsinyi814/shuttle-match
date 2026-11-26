@@ -142,10 +142,8 @@ export function S09InvitationDetail() {
       <PageState loading={loading} error={error}>
         {invitation && (
           <>
-            {/* 已過結算時間時，卡片的狀態標籤也顯示「已結算」，與下方說明一致 */}
-            <InvitationCard
-              invitation={invitation.status === 'open' && isPastSettle(invitation) ? { ...invitation, status: 'locked' } : invitation}
-            />
+            {/* 卡片自己會依結算時間與人數決定標籤（已過結算時間顯示「已結算」、額滿顯示「已額滿」） */}
+            <InvitationCard invitation={invitation} />
             <Card size="small" style={{ marginBottom: 12 }}>
               <Descriptions column={1} size="small">
                 <Descriptions.Item label="結算時間">{formatDateTime(invitation.settle_at)}</Descriptions.Item>

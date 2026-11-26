@@ -63,3 +63,28 @@ export const INVITATION_STATUS_LABEL: Record<InvitationStatus, string> = {
   completed: '已完成',
   cancelled: '已取消',
 }
+
+/** 畫面上邀約標籤的狀態：資料庫的四種狀態，加上畫面算出來的「已額滿」（額滿不是資料庫狀態，狀態仍是 open） */
+export type InvitationDisplayStatus = InvitationStatus | 'full'
+
+export const INVITATION_DISPLAY_LABEL: Record<InvitationDisplayStatus, string> = {
+  ...INVITATION_STATUS_LABEL,
+  full: '已額滿',
+}
+
+/**
+ * 邀約標籤要顯示哪一種：
+ * - open 但已過結算時間（排程還沒跑）：視同已結算，跟後端一致（不能報名、退出、取消）
+ * - open 且人數已滿：已額滿
+ * - 其他：照資料庫的狀態
+ */
+export function invitationDisplayStatus(
+  v: { status: InvitationStatus; max_players: number; current_count: number; settle_at: string },
+  now: number = Date.now(),
+): InvitationDisplayStatus {
+  if (v.status === 'open') {
+    if (new Date(v.settle_at).getTime() <= now) return 'locked'
+    if (v.current_count >= v.max_players) return 'full'
+  }
+  return v.status
+}

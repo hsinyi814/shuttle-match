@@ -12,7 +12,7 @@
 | 畫面標題 | `<PageTitle code="S-04" title="…" />` | 預設不顯示畫面編號；要對照 docs/02 時，在 `frontend/.env` 設 `VITE_SHOW_SCREEN_CODE=true`（參考 `.env.example`），demo 不要開 |
 | 預約卡片 | `<ReservationCard reservation actions />` | S-06、S-14 共用 |
 | 分級選擇 | `<LevelCards levels value onChange />`（放在 `Form.Item` 裡） | 每一級是一張可以整張點的卡片，選中的有橘色邊框與打勾；S-02 使用 |
-| 邀約卡片 | `<InvitationCard invitation />` | S-08、S-09 共用；含人數進度條（綠色，只剩 1 到 2 位變橘色，額滿變灰色） |
+| 邀約卡片 | `<InvitationCard invitation />` | S-08、S-09 共用；含人數進度條（綠色，只剩 1 到 2 位變橘色，額滿變灰色）。標題旁的標籤用 `invitationDisplayStatus`：開放報名（綠）、已額滿（橘，畫面算出來的，資料庫狀態仍是 open）、已結算、已完成、已取消（灰） |
 | 載入中、錯誤、空清單 | `<PageState loading error empty emptyText emptyAction>` | 畫面不可空白；空清單用輕鬆的一句話，`emptyAction` 放「下一步」按鈕（例如「找球場」） |
 | 危險操作 | `<ConfirmButton confirmTitle onConfirm>` | 取消預約、取消邀約 |
 | 狀態文字（有效、已取消…） | `utils/format.ts` 裡的 `*_STATUS_LABEL` | 不要直接顯示 `active` |

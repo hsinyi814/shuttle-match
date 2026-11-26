@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addDays, formatDateTime, formatDay, formatMoney, formatSlot, taipeiToday } from './format'
+import { addDays, formatDateTime, formatDay, formatMoney, formatSlot, invitationDisplayStatus, taipeiToday } from './format'
 
 describe('formatMoney', () => {
   it('整數元加上千分位', () => {
@@ -49,5 +49,31 @@ describe('台北時區（BR-15）', () => {
     expect(taipeiToday()).toBe('2026-11-24')
     vi.setSystemTime(new Date('2026-11-23T15:59:00Z')) // 台北 11/23 23:59
     expect(taipeiToday()).toBe('2026-11-23')
+  })
+})
+
+describe('invitationDisplayStatus（邀約標籤要顯示哪一種）', () => {
+  const NOW = new Date('2026-11-25T10:00:00+08:00').getTime()
+  const base = { max_players: 4, current_count: 2, settle_at: '2026-11-25T17:00:00+08:00' } // 結算時間還沒到
+  const at = (over: Partial<Parameters<typeof invitationDisplayStatus>[0]>) =>
+    invitationDisplayStatus({ status: 'open', ...base, ...over }, NOW)
+
+  it('開放中、還有名額：開放報名', () => {
+    expect(at({})).toBe('open')
+  })
+
+  it('開放中、人數已滿：已額滿（資料庫狀態仍是 open）', () => {
+    expect(at({ current_count: 4 })).toBe('full')
+  })
+
+  it('已過結算時間但排程還沒跑：視同已結算，不管有沒有額滿', () => {
+    expect(at({ settle_at: '2026-11-25T09:00:00+08:00' })).toBe('locked')
+    expect(at({ settle_at: '2026-11-25T10:00:00+08:00', current_count: 4 })).toBe('locked') // 剛好到結算時間
+  })
+
+  it('已結算、已完成、已取消：照資料庫的狀態，額滿也不會變成已額滿', () => {
+    for (const status of ['locked', 'completed', 'cancelled'] as const) {
+      expect(at({ status, current_count: 4 })).toBe(status)
+    }
   })
 })
