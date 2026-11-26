@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import text
 
+from app.main import app
 from tests.conftest import API, bearer, headers
 from tests.invitations.conftest import TPE
 
@@ -258,6 +259,38 @@ def test_pay_status_validation(client, game):
 def test_pay_status_after_completed(client, game):
     _confirm(client, game["id"], _marks(game))
     assert _pay(client, game["id"], 9, "paid").status_code == 200
+
+
+def _pay_response_schema():
+    """OpenAPI 裡這支端點 200 回應的 schema（前端的型別由它產生）。"""
+    spec = app.openapi()
+    path = spec["paths"][f"{API}/invitations/{{invitation_id}}/participants/{{user_id}}/pay-status"]
+    schema = path["patch"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert "$ref" in schema, f"OpenAPI 沒有宣告回應型別：{schema}"
+    name = schema["$ref"].rsplit("/", 1)[-1]
+    return name, spec["components"]["schemas"][name]
+
+
+def test_pay_status_openapi_declares_response_type():
+    name, schema = _pay_response_schema()
+    assert name == "ParticipantPayOut"
+    assert sorted(schema["required"]) == ["invitation_id", "pay_status", "user_id"]
+    props = schema["properties"]
+    assert sorted(props) == ["invitation_id", "pay_status", "user_id"]
+    assert props["invitation_id"]["type"] == "integer" and props["user_id"]["type"] == "integer"
+    assert props["pay_status"]["type"] == "string" and props["pay_status"]["enum"] == ["unpaid", "paid"]
+
+
+@pytest.mark.parametrize("pay_status", ["paid", "unpaid"])
+def test_pay_status_response_matches_openapi_schema(client, game, pay_status):
+    _, schema = _pay_response_schema()
+    body = _pay(client, game["id"], 9, pay_status).json()
+    assert set(body) == set(schema["properties"])  # 不多也不少欄位
+    python_types = {"integer": int, "string": str}
+    for field, rule in schema["properties"].items():
+        assert type(body[field]) is python_types[rule["type"]], field
+        if "enum" in rule:
+            assert body[field] in rule["enum"], field
 
 
 # ---- S-10 的流程：從詳情拿 user_id，再確認出席、更新付款（PR #50） ----
