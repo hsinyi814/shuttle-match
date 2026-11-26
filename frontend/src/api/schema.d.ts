@@ -884,6 +884,18 @@ export interface components {
              */
             pay_status: "unpaid" | "paid";
         };
+        /** ParticipantPayOut */
+        ParticipantPayOut: {
+            /** Invitation Id */
+            invitation_id: number;
+            /** User Id */
+            user_id: number;
+            /**
+             * Pay Status
+             * @enum {string}
+             */
+            pay_status: "unpaid" | "paid";
+        };
         /** PayStatusIn */
         PayStatusIn: {
             /**
@@ -2543,7 +2555,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ParticipantPayOut"];
                 };
             };
             /** @description Validation Error */

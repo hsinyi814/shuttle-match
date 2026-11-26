@@ -66,12 +66,8 @@ export interface ApiErrorBody {
   details: Record<string, unknown>
 }
 
-/** PATCH /invitations/{id}/participants/{user_id}/pay-status 的回應：後端目前沒有宣告回應型別，依 docs/04 手寫 */
-export interface ParticipantPayResult {
-  invitation_id: number
-  user_id: number
-  pay_status: PayStatus
-}
+/** PATCH /invitations/{id}/participants/{user_id}/pay-status 的回應 */
+export type ParticipantPayResult = S['ParticipantPayOut']
 
 /** 從 S-04 導到 S-05 時，用 router state 帶過去的資料（沒有 GET /slots/{id}，重新整理 S-05 會遺失，需導回 S-04） */
 export interface ReserveLocationState {
