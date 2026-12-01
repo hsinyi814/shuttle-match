@@ -230,3 +230,6 @@ playwright-report/
 
 # 壓力測試的執行輸出（backend/stress/README.md）
 backend/stress/results/
+
+# macOS（Finder 自動產生）
+.DS_Store
